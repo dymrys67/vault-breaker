@@ -1,0 +1,2567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vault Breaker Reformed v0.067</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+    <!-- Lucide Icons (pinned version so an update can't break the game) -->
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        .font-mono { font-family: 'Roboto Mono', monospace; }
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+        /* Animations */
+        @keyframes floatUp {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, calc(-50% - 60px)) scale(1.1); opacity: 0; }
+        }
+        .animate-floatUp { animation: floatUp 0.8s ease-out forwards; }
+
+        .shake { animation: shake 0.08s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, -1px, 0); }
+            20%, 80% { transform: translate3d(2px, 2px, 0); }
+            30%, 50%, 70% { transform: translate3d(-2px, -2px, 0); }
+            40%, 60% { transform: translate3d(2px, 2px, 0); }
+        }
+
+        /* Screen flash colours */
+        .flash-gold { background-color: rgba(234, 179, 8, 0.4); }
+        .flash-red { background-color: rgba(251, 58, 107, 0.4); }
+        .flash-white { background-color: rgba(255, 255, 255, 0.6); }
+        @keyframes rainbow-flash {
+            0% { background-color: rgba(255, 0, 0, 0.4); }
+            20% { background-color: rgba(255, 255, 0, 0.4); }
+            40% { background-color: rgba(0, 255, 0, 0.4); }
+            60% { background-color: rgba(0, 255, 255, 0.4); }
+            80% { background-color: rgba(0, 0, 255, 0.4); }
+            100% { background-color: rgba(255, 0, 255, 0.4); }
+        }
+        .flash-rainbow { animation: rainbow-flash 0.5s linear infinite; }
+
+        /* Cool-tier item glow */
+        @keyframes glow-pulse {
+            0%, 100% { filter: drop-shadow(0 0 3px var(--glow)); }
+            50% { filter: drop-shadow(0 0 9px var(--glow)); }
+        }
+        .cool-glow { animation: glow-pulse 2.2s ease-in-out infinite; }
+
+        /* ---- Pull animations (Legendary / Mythic / Divine / Celestial) ---- */
+        .vb-particle { position: absolute; border-radius: 9999px; pointer-events: none;
+                       animation: vb-burst var(--t, 1s) cubic-bezier(.15,.7,.3,1) forwards; }
+        @keyframes vb-burst {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.2); opacity: 0; }
+        }
+        .vb-rise { position: absolute; pointer-events: none; animation: vb-rise var(--t, 1.6s) ease-out forwards; }
+        @keyframes vb-rise {
+            0% { transform: translate(-50%, 0) scale(.6); opacity: 0; }
+            20% { opacity: 1; }
+            100% { transform: translate(calc(-50% + var(--dx)), var(--dy)) scale(1); opacity: 0; }
+        }
+        /* Legendary: rotating golden rays behind the tile */
+        .vb-rays { position: absolute; border-radius: 9999px; pointer-events: none;
+                   animation: vb-rays 1.8s ease-out forwards; }
+        @keyframes vb-rays {
+            0% { transform: translate(-50%, -50%) rotate(0deg) scale(.3); opacity: 0; }
+            25% { opacity: .9; }
+            100% { transform: translate(-50%, -50%) rotate(120deg) scale(1.15); opacity: 0; }
+        }
+        /* Mythic: shockwave rings */
+        .vb-ring { position: absolute; border-radius: 9999px; pointer-events: none; border-style: solid;
+                   animation: vb-ring 1.1s cubic-bezier(.2,.7,.3,1) forwards; }
+        @keyframes vb-ring {
+            0% { transform: translate(-50%, -50%) scale(.4); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(4); opacity: 0; }
+        }
+        /* Divine: beam of light from above */
+        .vb-beam { position: absolute; pointer-events: none; transform-origin: top;
+                   animation: vb-beam 2.4s ease-out forwards; }
+        @keyframes vb-beam {
+            0% { transform: translateX(-50%) scaleY(0); opacity: 0; }
+            20% { transform: translateX(-50%) scaleY(1); opacity: 1; }
+            100% { transform: translateX(-50%) scaleY(1); opacity: .25; }
+        }
+        /* Celestial: rainbow tile + twinkling stars */
+        .vb-hue { animation: vb-hue 1.6s linear infinite; }
+        @keyframes vb-hue { from { filter: hue-rotate(0deg) saturate(1.6); } to { filter: hue-rotate(360deg) saturate(1.6); } }
+        .vb-star { position: absolute; pointer-events: none; animation: vb-twinkle var(--t, 1.4s) ease-in-out infinite; }
+        @keyframes vb-twinkle { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+        /* Banner + screen shake */
+        .vb-banner { animation: vb-banner .5s cubic-bezier(.2,1.6,.4,1) both; }
+        @keyframes vb-banner { 0% { transform: translateX(-50%) scale(2.2); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+        .vb-screen-shake { animation: vb-screen-shake .45s linear; }
+        @keyframes vb-screen-shake {
+            0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-8px, 4px); } 30% { transform: translate(7px, -5px); }
+            45% { transform: translate(-6px, -3px); } 60% { transform: translate(5px, 5px); } 75% { transform: translate(-3px, 2px); }
+        }
+
+        /* Miner terminal */
+        .cyber-grid {
+            background-image: linear-gradient(rgba(16, 185, 129, 0.1) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(16, 185, 129, 0.1) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        @keyframes scanline { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+        .scanline-bar {
+            background: linear-gradient(to bottom, transparent, rgba(16, 185, 129, 0.4), transparent);
+            animation: scanline 3s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-[#0a0b14] text-gray-200 h-screen flex flex-col select-none overflow-hidden">
+
+    <!-- Flash Effect Overlay -->
+    <div id="flash-overlay" class="fixed inset-0 pointer-events-none transition-opacity duration-300 z-[60] opacity-0"></div>
+
+    <!-- HEADER -->
+    <div class="h-14 bg-[#11131f] border-b border-gray-800 flex items-center justify-between px-6 z-50 shrink-0">
+        <div class="flex items-center gap-4">
+            <div class="p-1.5 bg-blue-600/20 rounded-lg">
+                <i data-lucide="hexagon" class="w-5 h-5 text-blue-500 fill-current"></i>
+            </div>
+            <div class="flex items-center gap-3">
+                <h1 class="text-lg font-bold tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400 font-orbitron">
+                    VAULT BREAKER <span class="text-xs tracking-[0.3em]">REFORMED</span>
+                </h1>
+                <button onclick="toggleElement('modal-update-log', true)" class="text-[10px] font-bold text-white border border-white/20 bg-white/10 px-2 py-0.5 rounded tracking-wide shadow-[0_0_10px_rgba(255,255,255,0.1)] font-orbitron hover:bg-white/20 hover:scale-105 transition-all cursor-pointer">
+                    v0.067
+                </button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <!-- Account status (website only) -->
+            <div id="acct-bar" class="hidden flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider"></div>
+            <div class="flex flex-col items-end">
+                <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Credits</div>
+                <div id="header-credits" class="text-lg font-mono text-yellow-400 font-bold tracking-tight leading-none">$0</div>
+            </div>
+            <div class="w-px h-6 bg-gray-800"></div>
+            <div class="flex flex-col items-end">
+                <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Tokens</div>
+                <div class="text-lg font-mono text-red-400 font-bold tracking-tight leading-none flex items-center gap-2">
+                    <i data-lucide="disc" class="w-3.5 h-3.5"></i> <span id="header-tokens">0.0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN BODY -->
+    <div class="flex-1 flex overflow-hidden">
+
+        <!-- LEFT COLUMN: GAME ARENA -->
+        <div class="flex-[3] relative bg-black flex flex-col items-center justify-center p-8 overflow-hidden w-full border-r border-gray-800">
+            <!-- Background Radial -->
+            <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,#1a1d2d_0%,#000000_100%)] z-0 pointer-events-none"></div>
+
+            <!-- HUD Stats -->
+            <div class="absolute top-8 left-8 z-10 flex flex-col items-start gap-1 pointer-events-none">
+                <div class="text-[10px] font-bold text-blue-500 uppercase tracking-widest mb-1 flex items-center gap-2">
+                    <i data-lucide="cpu" class="w-3.5 h-3.5"></i> Click Power
+                </div>
+                <div id="stat-power" class="text-2xl font-black text-white font-orbitron drop-shadow-[0_0_10px_rgba(59,130,246,0.5)]">1</div>
+                <div id="stat-crit" class="text-[10px] font-bold text-orange-400 tracking-widest uppercase"></div>
+            </div>
+            <div class="absolute top-8 right-8 z-10 flex flex-col items-end gap-1 pointer-events-none">
+                <div class="text-[10px] font-bold text-purple-500 uppercase tracking-widest mb-1 flex items-center gap-2">
+                    Luck Factor <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                </div>
+                <div id="stat-luck" class="text-2xl font-black text-white font-orbitron drop-shadow-[0_0_10px_rgba(168,85,247,0.5)]">1.00x</div>
+                <div id="stat-sell" class="text-[10px] font-bold text-yellow-400 tracking-widest uppercase"></div>
+            </div>
+
+            <!-- Game Stage -->
+            <div class="relative z-10 w-full flex flex-col items-center justify-center h-full">
+
+                <!-- Active Crate Header -->
+                <div class="text-center w-full px-4 mb-6 pointer-events-none">
+                    <div id="crate-name" class="text-xl md:text-2xl font-black tracking-[0.2em] text-gray-400 drop-shadow-2xl uppercase transition-colors duration-300">
+                        SCRAP BOX
+                    </div>
+                    <div id="crate-sub" class="mt-2 text-[11px] font-mono text-gray-500 tracking-widest uppercase"></div>
+                </div>
+
+                <!-- How many to open at once (only shows once you can open more than 1) -->
+                <div id="open-picker" class="flex gap-1.5 -mt-3 mb-6"></div>
+
+                <!-- The Cube -->
+                <div id="crate-container" class="relative z-10 cursor-pointer group flex-shrink-0 mb-8 select-none touch-manipulation">
+                    <div id="crate-visual" class="w-32 h-32 md:w-44 md:h-44 relative transition-transform duration-75 active:scale-95">
+                        <div id="crate-border" class="absolute inset-0 bg-[#0a0b14] rounded-[2rem] transform rotate-6 border-2 border-gray-600 shadow-[0_0_80px_rgba(0,0,0,0.6)] flex items-center justify-center transition-colors duration-500">
+                            <div class="w-[90%] h-[90%] bg-[#11131f] rounded-3xl border border-gray-800 relative overflow-hidden flex items-center justify-center shadow-inner">
+                                <div class="absolute inset-0 opacity-10" style="background-image: linear-gradient(45deg, #222 25%, transparent 25%, transparent 75%, #222 75%, #222), linear-gradient(45deg, #222 25%, transparent 25%, transparent 75%, #222 75%, #222); background-size: 24px 24px; background-position: 0 0, 12px 12px"></div>
+                                <div id="crate-icon-wrapper" class="text-gray-500 transition-colors duration-300 transform group-hover:scale-105">
+                                    <i data-lucide="hexagon" class="w-16 h-16 md:w-20 md:h-20" stroke-width="1"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- VFX Container (floating numbers etc.) -->
+                    <div id="vfx-container" class="absolute inset-0 pointer-events-none overflow-visible"></div>
+                </div>
+
+                <!-- Health Bar -->
+                <div class="w-full max-w-lg mb-2">
+                    <div class="flex justify-between text-xs text-gray-400 font-bold mb-2 tracking-wider">
+                        <span>INTEGRITY</span>
+                        <span id="hp-text">10 / 10</span>
+                    </div>
+                    <div class="w-full h-4 bg-gray-900 rounded-full overflow-hidden shadow-lg border border-gray-800 relative">
+                        <div id="hp-bar" class="h-full bg-gradient-to-r from-blue-600 via-cyan-500 to-blue-400 transition-all duration-75" style="width: 100%"></div>
+                        <div class="absolute inset-0 opacity-20" style="background-image: linear-gradient(45deg,rgba(255,255,255,.15) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.15) 50%,rgba(255,255,255,.15) 75%,transparent 75%,transparent); background-size: 1rem 1rem"></div>
+                    </div>
+                    <div class="text-center mt-3 text-gray-600 text-[10px] font-bold tracking-[0.3em] animate-pulse">
+                        [TAP TO BREACH]
+                    </div>
+                </div>
+            </div>
+
+            <!-- STUDY QUESTION: answer it right to open the crate -->
+            <div id="study-modal" class="absolute inset-0 z-[55] bg-black/90 backdrop-blur-sm hidden flex items-center justify-center p-8">
+                <div class="w-full max-w-2xl">
+                    <div id="study-deck" class="text-[10px] font-bold uppercase tracking-widest text-emerald-400 mb-3 text-center"></div>
+                    <div id="study-q" class="text-xl md:text-2xl font-bold text-white text-center mb-8 leading-snug"></div>
+                    <div id="study-opts" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                    <div id="study-feedback" class="text-center mt-6 text-sm font-bold min-h-[1.25rem]"></div>
+                </div>
+            </div>
+
+            <!-- SPINNER OVERLAY: one row per crate opened -->
+            <div id="spin-overlay" class="absolute inset-0 z-50 bg-black/85 backdrop-blur-sm hidden transition-opacity duration-300">
+                <div id="spin-rows" class="absolute inset-x-6 top-6 bottom-24 flex flex-col justify-center gap-2"></div>
+                <!-- Pull animations draw here, on top of the rows -->
+                <div id="spin-fx" class="absolute inset-0 pointer-events-none overflow-hidden z-30"></div>
+                <div id="spin-banner" class="hidden absolute bottom-7 left-1/2 z-40 pointer-events-none whitespace-nowrap font-orbitron font-black text-3xl tracking-[0.25em] uppercase"></div>
+                <!-- OKAY button: only for special pulls, placed away from the crate on purpose -->
+                <button id="btn-okay" class="hidden z-40 absolute bottom-6 right-6 px-10 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-black rounded-full uppercase tracking-[0.3em] font-orbitron shadow-[0_0_30px_rgba(234,179,8,0.5)] transition-all">
+                    Okay
+                </button>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: SIDEBAR -->
+        <div class="w-[350px] md:w-[400px] bg-[#0e1019] border-l border-gray-800 flex flex-col shrink-0 z-40 shadow-2xl h-full">
+            <div id="tab-bar" class="flex border-b border-gray-800 bg-[#141621] shrink-0 overflow-x-auto"></div>
+            <div class="flex-1 relative bg-[#0e1019] min-h-0">
+                <div id="sidebar-content" class="absolute inset-0 overflow-y-auto p-4 custom-scrollbar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SIGN-IN GATE (website only) -->
+    <div id="gate" class="hidden fixed inset-0 z-[200] bg-[#0a0b14] flex items-center justify-center p-6">
+        <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,#1a1d2d_0%,#000000_100%)] pointer-events-none"></div>
+        <div class="relative w-full max-w-sm text-center">
+            <div class="text-3xl font-black font-orbitron tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400">VAULT BREAKER</div>
+            <div class="text-xs font-orbitron tracking-[0.5em] text-purple-300 mb-2">REFORMED</div>
+            <div class="text-[11px] text-emerald-400 font-bold uppercase tracking-widest mb-8">A study game: answer questions to open crates</div>
+            <button onclick="Online.signIn()" class="w-full py-3 rounded-lg bg-white hover:bg-gray-200 text-black font-bold mb-3">Sign in with Google</button>
+            <button onclick="Online.playOffline()" class="w-full py-3 rounded-lg border border-gray-700 hover:bg-gray-800 text-gray-300 font-bold">Play Offline</button>
+            <div id="gate-note" class="text-xs text-gray-400 mt-4 min-h-[1rem]"></div>
+            <div class="text-[11px] text-gray-600 mt-6 leading-relaxed">
+                Signing in keeps your progress on your account, on any computer.<br>
+                Coming from the old download? Sign in, then use Cfg &gt; Import Save Code.
+            </div>
+        </div>
+    </div>
+
+    <!-- UPDATE LOG MODAL -->
+    <div id="modal-update-log" class="fixed inset-0 bg-black/95 flex items-center justify-center z-[100] hidden">
+        <div class="w-full max-w-lg bg-[#0e1019] border border-gray-800 rounded-xl shadow-2xl p-6 relative">
+            <i data-lucide="x" class="absolute top-4 right-4 w-6 h-6 cursor-pointer text-gray-500 hover:text-white" onclick="toggleElement('modal-update-log', false)"></i>
+
+            <div class="text-center mb-6">
+                <h2 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400 font-orbitron mb-2">PATCH NOTES 0.067</h2>
+                <div class="text-xs text-gray-500 font-mono uppercase tracking-widest">THE REFORM</div>
+            </div>
+
+            <div class="space-y-4 text-sm text-gray-300 max-h-[60vh] overflow-y-auto custom-scrollbar pr-2">
+                <div class="bg-gray-900 p-3 rounded-lg border border-emerald-800">
+                    <div class="font-bold text-emerald-400 mb-1"><i data-lucide="graduation-cap" class="w-3 h-3 inline mr-1"></i> STUDY MODE</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Answer a question to open each crate. Wrong answers reseal it.</li>
+                        <li>Make your own decks from a Quizlet export in the Study tab.</li>
+                        <li>Study mode is on by default. If you turn it off, only play at home.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                    <div class="font-bold text-blue-400 mb-1"><i data-lucide="hammer" class="w-3 h-3 inline mr-1"></i> FRESH START</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Vault Breaker has been rebuilt from scratch. No pets, no potions.</li>
+                        <li>9 crates, each with its own collection of items to hunt.</li>
+                        <li>8 rarities, all the way up to Celestial.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                    <div class="font-bold text-yellow-400 mb-1"><i data-lucide="swords" class="w-3 h-3 inline mr-1"></i> GEAR</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Legendary and up drop as gear with random perk rolls.</li>
+                        <li>Equip one Knife, Gloves, Pistol and Charm.</li>
+                        <li>Knives only exist at Legendary+. They roll a bigger perk AND a bonus perk.</li>
+                        <li>Hunt for MAXED rolls.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                    <div class="font-bold text-green-400 mb-1"><i data-lucide="package-open" class="w-3 h-3 inline mr-1"></i> CRATES + LOOT</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Multi-open shows EVERY crate spinning. No Claim Rewards screen.</li>
+                        <li>Pick how many to open (x1, x2, x5, x10 or Max), saved per crate.</li>
+                        <li>Big pulls wait for you to hit OKAY so you never miss them.</li>
+                        <li>Legendary, Mythic, Divine and Celestial pulls each have their own animation.</li>
+                        <li>Pick which rarities auto-sell (knives included).</li>
+                        <li>Click items in your bag to sell them in one go.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                    <div class="font-bold text-purple-400 mb-1"><i data-lucide="crown" class="w-3 h-3 inline mr-1"></i> REBIRTH</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Reach $250M to rebirth for Rebirth Points (RP).</li>
+                        <li>Spend RP on permanent upgrades that last forever.</li>
+                        <li>Lock your best gear to keep it. Locked gear sells for $0.</li>
+                        <li>You get 1 more keep slot each rebirth (up to 4).</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                    <div class="font-bold text-red-400 mb-1"><i data-lucide="pickaxe" class="w-3 h-3 inline mr-1"></i> THE MINER IS BACK</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Type the letter to mine tokens. Combos pay more.</li>
+                        <li>Tokens buy Parallel Processing and Overclocking.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <button onclick="toggleElement('modal-update-log', false)" class="w-full mt-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg uppercase tracking-widest text-xs">
+                CLOSE
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        //  VAULT BREAKER REFORMED  -  v0.067
+        // =====================================================================
+
+        const VERSION = '0.067';
+        const SAVE_KEY = 'vaultBreakerReformed_save';
+
+        // =====================================================================
+        //  ECONOMY TUNING
+        //  These were tuned with a simulation so a first run reaches the top
+        //  crate in roughly 4-6 hours of play.
+        // =====================================================================
+
+        // Average payout of a paid crate = its price x this (at base luck).
+        // Above 1 means opening crates makes money; the real cost is clicks.
+        const CRATE_PROFIT = 1.18;
+
+        // rank = order. value = relative worth (scaled per crate below).
+        const RARITIES = [
+            { id: 'common',    name: 'Common',    rank: 0, value: 1,     color: '#9ca3af' },
+            { id: 'uncommon',  name: 'Uncommon',  rank: 1, value: 4,     color: '#4ade80' },
+            { id: 'rare',      name: 'Rare',      rank: 2, value: 16,    color: '#60a5fa' },
+            { id: 'epic',      name: 'Epic',      rank: 3, value: 70,    color: '#c084fc' },
+            { id: 'legendary', name: 'Legendary', rank: 4, value: 350,   color: '#facc15', flash: 'flash-gold' },
+            { id: 'mythic',    name: 'Mythic',    rank: 5, value: 2000,  color: '#fb3a6b', flash: 'flash-red' },
+            { id: 'divine',    name: 'Divine',    rank: 6, value: 12000, color: '#fff1c1', flash: 'flash-white' },
+            { id: 'celestial', name: 'Celestial', rank: 7, value: 80000, color: '#67f0ff', flash: 'flash-rainbow' }
+        ];
+        const RARITY = Object.fromEntries(RARITIES.map(r => [r.id, r]));
+
+        // Legendary and up: gear with perks and custom art.
+        const COOL_RANK = RARITY.legendary.rank;
+
+        // Which pulls get a celebration animation (and stop for the OKAY button).
+        // Common-Epic never do. A rarity listed here skips it in those crates,
+        // because it's too ordinary there to be worth celebrating.
+        const ANIMATED_RARITIES = ['legendary', 'mythic', 'divine', 'celestial'];
+        const NO_ANIMATION_IN = {
+            legendary: ['void', 'celestial', 'singularity'],
+            mythic: ['singularity']
+        };
+        function isSpecial(item) {
+            return ANIMATED_RARITIES.includes(item.rarity) && !(NO_ANIMATION_IN[item.rarity] || []).includes(item.crate);
+        }
+
+        // ---------------------------------------------------------------------
+        //  PERKS  (only on Legendary+ gear; every roll is random)
+        // ---------------------------------------------------------------------
+        const PERKS = {
+            dmg:  { name: 'Click Damage', fmt: v => '+' + v + '%' },
+            luck: { name: 'Luck',         fmt: v => '+' + v.toFixed(2) },
+            crit: { name: 'Crit Chance',  fmt: v => v + '%' },
+            sell: { name: 'Sell Value',   fmt: v => '+' + v + '%' }
+        };
+        // [min, max] roll for each perk at each rarity
+        const PERK_RANGES = {
+            legendary: { dmg: [5, 15],   luck: [0.05, 0.15], crit: [3, 8],   sell: [5, 15] },
+            mythic:    { dmg: [15, 30],  luck: [0.15, 0.30], crit: [8, 15],  sell: [15, 30] },
+            divine:    { dmg: [30, 60],  luck: [0.30, 0.60], crit: [15, 25], sell: [30, 60] },
+            celestial: { dmg: [60, 100], luck: [0.60, 1.00], crit: [25, 40], sell: [60, 100] }
+        };
+        const SLOT_PERK = { knife: 'dmg', gloves: 'luck', pistol: 'crit', charm: 'sell' };
+        const KNIFE_PERK_MULT = 1.5;   // knives roll a 1.5x bigger main perk...
+        const KNIFE_BONUS_PERKS = ['luck', 'crit', 'sell'];  // ...plus one of these
+        const MAXED_AT = 0.98;         // top 2% of rolls snap to the max and say MAXED
+        const CRIT_MULT = 3;
+        const CRIT_CAP = 75;
+
+        // ---------------------------------------------------------------------
+        //  SLOTS + SHAPES
+        // ---------------------------------------------------------------------
+        const SLOTS = [
+            { id: 'knife',  name: 'Knife',  icon: 'sword' },
+            { id: 'gloves', name: 'Gloves', icon: 'hand' },
+            { id: 'pistol', name: 'Pistol', icon: 'crosshair' },
+            { id: 'charm',  name: 'Charm',  icon: 'gem' }
+        ];
+        // shape -> which slot it goes in
+        const SHAPE_SLOT = { gloves: 'gloves', pistol: 'pistol', charm: 'charm',
+                             combat: 'knife', karambit: 'knife', butterfly: 'knife', cleaver: 'knife' };
+        // Within a rarity, how likely each item is. Knives are the rare pull.
+        const SHAPE_WEIGHT = { knife: 1, other: 3 };
+
+        // ---------------------------------------------------------------------
+        //  CRATES  (each has its own collection: [rarity, shape, name])
+        //  theme = the two colours used for that crate's cool-tier art
+        // ---------------------------------------------------------------------
+        const CRATES = [
+            { id: 'scrap', name: 'Scrap Box', price: 0, hp: 3, color: '#9ca3af', desc: 'Free junk.',
+              valueMult: 6, theme: ['#a8a29e', '#78716c'],
+              weights: { common: 80, uncommon: 18, rare: 2 },
+              items: [
+                ['common', 'gloves', 'Rusty Work Gloves'], ['common', 'pistol', 'Taped Pistol'], ['common', 'charm', 'Bottlecap Charm'],
+                ['uncommon', 'gloves', 'Patched Gloves'], ['uncommon', 'charm', 'Rusty Key Charm'],
+                ['rare', 'pistol', 'Junkyard Revolver']
+              ] },
+            { id: 'supply', name: 'Supply Crate', price: 100, hp: 6, color: '#a3b18a', desc: 'Army surplus.',
+              theme: ['#6b8f47', '#d6c38b'],
+              weights: { common: 55, uncommon: 30, rare: 12, epic: 3 },
+              items: [
+                ['common', 'gloves', 'Olive Gloves'], ['common', 'charm', 'Dog Tag'],
+                ['uncommon', 'pistol', 'Field Pistol'], ['uncommon', 'gloves', 'Field Gloves'],
+                ['rare', 'charm', 'Compass Charm'], ['rare', 'pistol', 'Olive Sidearm'],
+                ['epic', 'gloves', 'Ranger Gloves']
+              ] },
+            { id: 'street', name: 'Street Case', price: 750, hp: 10, color: '#f472b6', desc: 'First knife chance.',
+              theme: ['#ff4fd8', '#38e1ff'],
+              weights: { uncommon: 45, rare: 35, epic: 16, legendary: 4 },
+              items: [
+                ['uncommon', 'charm', 'Spray Can Charm'], ['uncommon', 'gloves', 'Fingerless Gloves'],
+                ['rare', 'pistol', 'Graffiti Pistol'], ['rare', 'gloves', 'Neon Gloves'],
+                ['epic', 'charm', 'Neon Skull Charm'], ['epic', 'pistol', 'Neon Pistol'],
+                ['legendary', 'gloves', 'Street King Gloves'], ['legendary', 'butterfly', 'Graffiti Butterfly']
+              ] },
+            { id: 'armory', name: 'Armory Chest', price: 5000, hp: 16, color: '#f87171', desc: 'Weapons of war.',
+              theme: ['#94a3b8', '#ef4444'],
+              weights: { uncommon: 30, rare: 40, epic: 24, legendary: 6 },
+              items: [
+                ['uncommon', 'pistol', 'Steel Pistol'], ['uncommon', 'charm', 'Bullet Charm'],
+                ['rare', 'gloves', 'Tactical Gloves'], ['rare', 'charm', 'Grenade Pin Charm'],
+                ['epic', 'pistol', 'Tactical Pistol'], ['epic', 'gloves', 'Steel Knuckle Gloves'],
+                ['legendary', 'pistol', 'Warlord Pistol'], ['legendary', 'combat', 'Tactical Combat Knife']
+              ] },
+            { id: 'tech', name: 'Tech Vault', price: 35000, hp: 25, color: '#22d3ee', desc: 'Advanced circuitry.',
+              theme: ['#22d3ee', '#e2e8f0'],
+              weights: { rare: 40, epic: 42, legendary: 18 },
+              items: [
+                ['rare', 'charm', 'Microchip Charm'], ['rare', 'pistol', 'Chrome Pistol'],
+                ['epic', 'gloves', 'Circuit Gloves'], ['epic', 'charm', 'Hologram Charm'],
+                ['legendary', 'gloves', 'Chrome Gauntlets'], ['legendary', 'charm', 'Quantum Core Charm'],
+                ['legendary', 'karambit', 'Circuit Karambit']
+              ] },
+            { id: 'rift', name: 'Rift Cache', price: 250000, hp: 40, color: '#a855f7', desc: 'Unstable energy.',
+              theme: ['#a855f7', '#f0abfc'],
+              weights: { rare: 30, epic: 45, legendary: 21, mythic: 4 },
+              items: [
+                ['rare', 'gloves', 'Plasma Gloves'],
+                ['epic', 'pistol', 'Plasma Pistol'], ['epic', 'charm', 'Rift Shard Charm'],
+                ['legendary', 'pistol', 'Rift Blaster'], ['legendary', 'cleaver', 'Plasma Cleaver'],
+                ['mythic', 'gloves', 'Riftwalker Gloves'], ['mythic', 'karambit', 'Rift Karambit']
+              ] },
+            { id: 'void', name: 'Void Relic', price: 2000000, hp: 60, color: '#6366f1', desc: 'From the abyss.',
+              theme: ['#4338ca', '#a5b4fc'],
+              weights: { epic: 50, legendary: 35, mythic: 12, divine: 3 },
+              items: [
+                ['epic', 'gloves', 'Abyss Gloves'], ['epic', 'charm', 'Void Eye Charm'],
+                ['legendary', 'pistol', 'Void Pistol'], ['legendary', 'charm', 'Black Hole Charm'],
+                ['mythic', 'butterfly', 'Abyss Butterfly'], ['mythic', 'gloves', 'Void Grip Gloves'],
+                ['divine', 'combat', 'Void Combat Knife']
+              ] },
+            { id: 'celestial', name: 'Celestial Vault', price: 15000000, hp: 90, color: '#7dd3fc', desc: 'Heavenly gifts.',
+              theme: ['#7dd3fc', '#fef3c7'],
+              weights: { epic: 35, legendary: 42, mythic: 17, divine: 5, celestial: 1 },
+              items: [
+                ['epic', 'charm', 'Star Charm'],
+                ['legendary', 'gloves', 'Starlight Gloves'], ['legendary', 'karambit', 'Starlight Karambit'],
+                ['mythic', 'pistol', 'Halo Pistol'], ['mythic', 'charm', 'Comet Charm'],
+                ['divine', 'gloves', 'Seraph Gloves'], ['divine', 'butterfly', 'Halo Butterfly'],
+                ['celestial', 'cleaver', 'Celestial Cleaver']
+              ] },
+            { id: 'singularity', name: 'Singularity Core', price: 100000000, hp: 140, color: '#f8fafc', desc: 'The end of everything.',
+              theme: ['#f8fafc', '#a78bfa'],
+              weights: { legendary: 50, mythic: 33, divine: 13, celestial: 4 },
+              items: [
+                ['legendary', 'charm', 'Gravity Charm'], ['legendary', 'pistol', 'Horizon Pistol'],
+                ['mythic', 'gloves', 'Singularity Gloves'], ['mythic', 'combat', 'Horizon Combat Knife'],
+                ['divine', 'pistol', 'Event Horizon Pistol'], ['divine', 'karambit', 'Singularity Karambit'],
+                ['celestial', 'gloves', 'Infinity Gloves'], ['celestial', 'butterfly', 'Event Horizon Butterfly']
+              ] }
+        ];
+        const CRATE = Object.fromEntries(CRATES.map(c => [c.id, c]));
+
+        // Build the item registry and work out each crate's value scale.
+        const ITEMS = {};
+        CRATES.forEach(crate => {
+            crate.itemIds = crate.items.map(([rarity, shape, name]) => {
+                const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                const slot = SHAPE_SLOT[shape];
+                ITEMS[id] = { id, name, rarity, shape, slot, crate: crate.id, colors: crate.theme,
+                              weight: slot === 'knife' ? SHAPE_WEIGHT.knife : SHAPE_WEIGHT.other };
+                return id;
+            });
+            const total = Object.values(crate.weights).reduce((a, b) => a + b, 0);
+            const avg = Object.entries(crate.weights).reduce((s, [r, w]) => s + w / total * RARITY[r].value, 0);
+            if (!crate.valueMult) crate.valueMult = CRATE_PROFIT * crate.price / avg;
+            Object.keys(crate.weights).forEach(r => {
+                if (!crate.itemIds.some(id => ITEMS[id].rarity === r)) console.error(`${crate.name} has no ${r} items`);
+            });
+        });
+
+        const UPGRADES = [
+            { id: 'power', name: 'Power Glove',         desc: '+1 base click damage',   icon: 'hand',   currency: 'credits', baseCost: 100,  costMult: 1.6 },
+            { id: 'luck',  name: 'Luck Magnet',         desc: '+0.05 luck',             icon: 'magnet', currency: 'credits', baseCost: 1000, costMult: 2.5 },
+            { id: 'multi', name: 'Parallel Processing', desc: 'Open +1 crate at once',  icon: 'layers', currency: 'tokens',  baseCost: 10,   costMult: 2.5, max: 9 },   // 1 + 9 = 10 crates max
+            { id: 'speed', name: 'Overclocking',        desc: 'Spinner 25% faster',     icon: 'gauge',  currency: 'tokens',  baseCost: 10,   costMult: 3,   max: 5 }
+        ];
+
+        // ---------------------------------------------------------------------
+        //  REBIRTH  (tuned so later runs settle around 1-1.5 hours each)
+        // ---------------------------------------------------------------------
+        const REBIRTH_BASE_COST = 250000000;   // credits needed for the 1st rebirth
+        const REBIRTH_COST_GROWTH = 4;         // each rebirth needs 4x more
+        const REBIRTH_BASE_RP = 5;             // RP for a rebirth = 5 + rebirths done
+        const MAX_KEEP_SLOTS = 4;              // keep slots = 1 + rebirths, up to this
+
+        const PERM_UPGRADES = [
+            { id: 'power',  name: 'Heavy Hands',        desc: '+20% click damage',                   icon: 'hammer',        baseCost: 2,  costMult: 1.5 },
+            { id: 'luck',   name: 'Karma Chip',         desc: '+0.05 luck',                          icon: 'clover',        baseCost: 3,  costMult: 1.6 },
+            { id: 'miner',  name: 'Miner Overclock',    desc: '+20% tokens from the Miner',          icon: 'pickaxe',       baseCost: 2,  costMult: 1.5 },
+            { id: 'market', name: 'Market Connections', desc: '-4% crate prices',                    icon: 'badge-percent', baseCost: 4,  costMult: 1.8, max: 5 },
+            { id: 'start',  name: 'Head Start',         desc: 'Start each run with credits',         icon: 'rocket',        baseCost: 1,  costMult: 2,   max: 5 },
+            { id: 'memory', name: 'Memory Core',        desc: 'Keep token upgrades when you rebirth', icon: 'hard-drive',   baseCost: 12, costMult: 1,   max: 1 }
+        ];
+
+        // Miner (same numbers as the old game)
+        const MINER_BASE = 0.5;
+        const MINER_COMBO_BONUS = 0.05;
+        const MINER_DRAIN = 1.2;   // timer % lost every 30ms (about 2.5s per letter)
+
+        // Spinner timing (seconds)
+        const SPIN_TIME = 3.2;
+        const SPIN_STAGGER = 0.12;
+        const SPIN_MAX_TILE = 150;      // biggest a spinner tile gets (px); rows use the full width
+        const SPIN_ONE_COLUMN = 5;      // more crates than this -> rows split into 2 columns
+        const RESULT_HOLD = 1.2;
+        const OKAY_DELAY = 0.6;
+
+        // =====================================================================
+        //  STATE  (everything in here is saved to the browser)
+        // =====================================================================
+        function defaultState() {
+            return {
+                version: VERSION,
+                credits: 0,
+                tokens: 0,
+                activeTab: 'crates',
+                activeCrate: 'scrap',
+                hp: CRATE.scrap.hp,
+                upgrades: {},
+                stats: { opened: 0, earned: 0, bestCombo: 0 },
+                loot: [],                 // plain items: { id, count }
+                gear: [],                 // cool items: { uid, id, perks: [{ stat, v, q }] }
+                equipped: { knife: null, gloves: null, pistol: null, charm: null },
+                nextUid: 1,
+                rebirths: 0,
+                rp: 0,                    // rebirth points
+                perms: {},                // permanent (rebirth) upgrade levels
+                // Study mode: answer a question before every crate opens.
+                study: { enabled: true, decks: [], activeDeckId: null, answered: 0, correct: 0 },
+                settings: {
+                    autoSell: { common: true },
+                    openAmount: {}        // per crate: 1, 2, 5, 10 or 'max' (default)
+                }
+            };
+        }
+
+        let state = defaultState();
+        let stats = {};                  // calculated bonuses (power, luck, crit, sell)
+        let spinning = false;
+        const selected = new Set();      // loot stack ids picked for selling
+        const openContents = new Set();  // crates whose item list is expanded
+        let confirmSellUid = null;       // gear waiting for a second "sure?" click
+
+        // =====================================================================
+        //  SAVE / LOAD  (browser localStorage - survives closing Chrome)
+        // =====================================================================
+        function saveGame() {
+            try {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error('Save failed', e);
+            }
+            Online.queueSave();   // also saves to the cloud when signed in
+        }
+
+        function loadGame() {
+            try {
+                const raw = localStorage.getItem(SAVE_KEY);
+                if (raw) applySave(JSON.parse(raw));
+            } catch (e) {
+                console.error('Load failed - starting fresh', e);
+                state = defaultState();
+            }
+        }
+
+        // Turn any saved object (local, cloud or an imported code) into the
+        // current game state, filling in anything newer versions added.
+        function applySave(saved) {
+            try {
+                if (!saved || typeof saved !== 'object') throw new Error('not a save');
+                const fresh = defaultState();
+                state = {
+                    ...fresh, ...saved,
+                    upgrades: { ...fresh.upgrades, ...(saved.upgrades || {}) },
+                    stats:    { ...fresh.stats,    ...(saved.stats || {}) },
+                    equipped: { ...fresh.equipped, ...(saved.equipped || {}) },
+                    perms:    { ...fresh.perms,    ...(saved.perms || {}) },
+                    settings: { ...fresh.settings, ...(saved.settings || {}) }
+                };
+                state.settings.autoSell = { ...fresh.settings.autoSell, ...((saved.settings || {}).autoSell || {}) };
+                state.settings.openAmount = { ...((saved.settings || {}).openAmount || {}) };
+                state.study = { ...fresh.study, ...(saved.study || {}) };
+                state.version = VERSION;
+
+                // Drop anything that no longer exists in the game data.
+                state.loot = (Array.isArray(state.loot) ? state.loot : []).filter(s => s && ITEMS[s.id] && s.count > 0);
+                state.gear = (Array.isArray(state.gear) ? state.gear : []).filter(g => g && ITEMS[g.id] && Array.isArray(g.perks));
+                Object.keys(state.equipped).forEach(slot => {
+                    if (!state.gear.some(g => g.uid === state.equipped[slot])) state.equipped[slot] = null;
+                });
+                if (!CRATE[state.activeCrate]) state.activeCrate = 'scrap';
+                const maxHp = CRATE[state.activeCrate].hp;
+                if (!(state.hp > 0 && state.hp <= maxHp)) state.hp = maxHp;
+                if (typeof state.tokens !== 'number' || isNaN(state.tokens)) state.tokens = 0;
+                // Clamp upgrades to their current max (e.g. multi-open capped at 10 crates)
+                UPGRADES.forEach(u => { if (u.max !== undefined && upgradeLevel(u.id) > u.max) state.upgrades[u.id] = u.max; });
+                return true;
+            } catch (e) {
+                console.error('Load failed - starting fresh', e);
+                state = defaultState();
+                return false;
+            }
+        }
+
+        // ---- Save codes: move progress between the download and the website ----
+        const SAVE_CODE_PREFIX = 'VB1-';
+        function exportCode() {
+            const bytes = new TextEncoder().encode(JSON.stringify(state));
+            let bin = '';
+            bytes.forEach(b => { bin += String.fromCharCode(b); });
+            return SAVE_CODE_PREFIX + btoa(bin);
+        }
+        function decodeCode(code) {
+            code = String(code || '').trim().replace(/\s+/g, '');
+            if (!code.startsWith(SAVE_CODE_PREFIX)) return null;
+            try {
+                const bin = atob(code.slice(SAVE_CODE_PREFIX.length));
+                const json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+                const obj = JSON.parse(json);
+                return obj && typeof obj === 'object' && 'credits' in obj ? obj : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function resetSave() {
+            if (!confirm('Wipe ALL progress? This cannot be undone.')) return;
+            state = defaultState();
+            selected.clear();
+            saveGame();
+            refreshAll();
+        }
+
+        // =====================================================================
+        //  HELPERS
+        // =====================================================================
+        function formatNumber(num) {
+            if (num < 1000) return Math.floor(num).toString();
+            const units = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
+            const tier = Math.min(Math.floor(Math.log10(num) / 3), units.length - 1);
+            return (num / Math.pow(1000, tier)).toFixed(2).replace(/\.?0+$/, '') + units[tier];
+        }
+        function formatTokens(n) { return n < 1000 ? n.toFixed(1) : formatNumber(n); }
+        // Damage keeps one decimal while it's small (1.2, 14.5, then 150, 2.5K)
+        function formatDamage(n) { return n < 100 ? String(+n.toFixed(1)) : formatNumber(n); }
+
+        function toggleElement(id, show) {
+            document.getElementById(id).classList.toggle('hidden', !show);
+        }
+
+        const sleep = ms => new Promise(res => setTimeout(res, ms));
+        const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+        function upgradeLevel(id) { return state.upgrades[id] || 0; }
+        function permLevel(id)    { return state.perms[id] || 0; }
+        function openCount()      { return 1 + upgradeLevel('multi'); }
+        function currentCrate()   { return CRATE[state.activeCrate]; }
+        function isCool(item)     { return RARITY[item.rarity].rank >= COOL_RANK; }
+
+        // Crate price after the Market Connections discount
+        function cratePrice(crate) { return Math.round(crate.price * (1 - 0.04 * permLevel('market'))); }
+
+        // How many the player chose to open for this crate (capped by the upgrade)
+        const OPEN_CHOICES = [1, 2, 5, 10];
+        function chosenOpen(crate) {
+            const pickd = state.settings.openAmount[crate.id];
+            return pickd === undefined || pickd === 'max' ? openCount() : Math.min(pickd, openCount());
+        }
+
+        function affordableCount(crate) {
+            const price = cratePrice(crate);
+            if (price === 0) return chosenOpen(crate);
+            return Math.min(chosenOpen(crate), Math.floor(state.credits / price));
+        }
+
+        function setOpenAmount(value) {
+            state.settings.openAmount[state.activeCrate] = value;
+            saveGame();
+            updateCrateVisuals();
+        }
+
+        function renderOpenPicker() {
+            const box = document.getElementById('open-picker');
+            const most = openCount();
+            if (most <= 1) { box.innerHTML = ''; return; }
+            const saved = state.settings.openAmount[state.activeCrate] ?? 'max';
+            // A saved choice bigger than what you can open now (e.g. after a rebirth) counts as Max.
+            const current = saved === 'max' || saved >= most ? 'max' : saved;
+            const choices = [...OPEN_CHOICES.filter(n => n < most), 'max'];
+            box.innerHTML = choices.map(v => {
+                const label = v === 'max' ? `Max x${most}` : 'x' + v;
+                return `<button onclick="setOpenAmount(${v === 'max' ? "'max'" : v})"
+                            class="px-3 py-1 rounded-full text-[10px] font-bold font-mono uppercase tracking-wider border transition-colors ${v === current ? 'border-blue-500 bg-blue-600/30 text-blue-300' : 'border-gray-700 text-gray-500 hover:text-gray-300 hover:border-gray-500'}">${label}</button>`;
+            }).join('');
+        }
+
+        function rebirthCost()   { return REBIRTH_BASE_COST * Math.pow(REBIRTH_COST_GROWTH, state.rebirths); }
+        function rebirthReward() { return REBIRTH_BASE_RP + state.rebirths; }
+        function keepSlots()     { return Math.min(MAX_KEEP_SLOTS, 1 + state.rebirths); }
+        function keptCount()     { return state.gear.filter(g => g.keep).length; }
+        function headStart(lvl = permLevel('start')) { return lvl ? 1000 * Math.pow(5, lvl - 1) : 0; }
+
+        function upgradeCost(upg) {
+            return Math.floor(upg.baseCost * Math.pow(upg.costMult, upgradeLevel(upg.id)));
+        }
+
+        // =====================================================================
+        //  STATS  (upgrades + equipped gear)
+        // =====================================================================
+        function equippedGear() {
+            return Object.values(state.equipped).map(uid => state.gear.find(g => g.uid === uid)).filter(Boolean);
+        }
+
+        function recalcStats() {
+            const bonus = { dmg: 0, luck: 0, crit: 0, sell: 0 };
+            equippedGear().forEach(g => g.perks.forEach(p => { bonus[p.stat] += p.v; }));
+            stats = {
+                // Not rounded, so a +18% knife still counts at 1 base damage.
+                power: (1 + upgradeLevel('power')) * (1 + 0.2 * permLevel('power')) * (1 + bonus.dmg / 100),
+                luck: 1 + upgradeLevel('luck') * 0.05 + permLevel('luck') * 0.05 + bonus.luck,
+                crit: Math.min(CRIT_CAP, bonus.crit),
+                sell: 1 + bonus.sell / 100,
+                bonus
+            };
+        }
+
+        // =====================================================================
+        //  LOOT
+        // =====================================================================
+        // Luck boosts every rarity above the crate's lowest one.
+        function rollRarity(crate, luck) {
+            const ranks = Object.keys(crate.weights).map(r => RARITY[r].rank);
+            const minRank = Math.min(...ranks);
+            const entries = Object.entries(crate.weights).map(([r, w]) => [r, RARITY[r].rank > minRank ? w * luck : w]);
+            const total = entries.reduce((sum, [, w]) => sum + w, 0);
+            let roll = Math.random() * total;
+            for (const [id, w] of entries) {
+                roll -= w;
+                if (roll < 0) return id;
+            }
+            return entries[entries.length - 1][0];
+        }
+
+        function rollItemDef(crate, luck) {
+            const rarity = rollRarity(crate, luck);
+            const pool = crate.itemIds.map(id => ITEMS[id]).filter(it => it.rarity === rarity);
+            const total = pool.reduce((a, it) => a + it.weight, 0);
+            let roll = Math.random() * total;
+            for (const it of pool) {
+                roll -= it.weight;
+                if (roll < 0) return it;
+            }
+            return pool[pool.length - 1];
+        }
+
+        function rollPerk(stat, [lo, hi]) {
+            let q = Math.random();
+            if (q >= MAXED_AT) q = 1;
+            const raw = lo + (hi - lo) * q;
+            const v = stat === 'luck' ? Math.round(raw * 100) / 100 : Math.round(raw * 10) / 10;
+            return { stat, v, q };
+        }
+
+        function rollGear(item) {
+            const ranges = PERK_RANGES[item.rarity];
+            const main = SLOT_PERK[item.slot];
+            const perks = [];
+            if (item.slot === 'knife') {
+                perks.push(rollPerk(main, ranges[main].map(x => x * KNIFE_PERK_MULT)));
+                const bonus = pick(KNIFE_BONUS_PERKS);
+                perks.push(rollPerk(bonus, ranges[bonus]));
+            } else {
+                perks.push(rollPerk(main, ranges[main]));
+            }
+            return { uid: state.nextUid++, id: item.id, perks };
+        }
+
+        function avgQuality(gear) { return gear.perks.reduce((a, p) => a + p.q, 0) / gear.perks.length; }
+        function isMaxed(gear)    { return gear.perks.some(p => p.q >= 1); }
+
+        // Base sell price. Better perk rolls sell for more (75% - 125%).
+        function baseValue(item, gear) {
+            let v = RARITY[item.rarity].value * CRATE[item.crate].valueMult;
+            if (gear) v *= 0.75 + 0.5 * avgQuality(gear);
+            return v;
+        }
+        // Gear marked to keep through rebirth (or already kept once) sells for $0,
+        // so nobody can keep items through a rebirth and cash them in after.
+        function isLocked(gear) { return !!gear && (gear.keep || gear.bound); }
+        function sellPrice(item, gear) {
+            if (isLocked(gear)) return 0;
+            return Math.max(1, Math.round(baseValue(item, gear) * stats.sell));
+        }
+
+        function addToBag(item) {
+            const stack = state.loot.find(s => s.id === item.id);
+            if (stack) stack.count++;
+            else state.loot.push({ id: item.id, count: 1 });
+        }
+
+        // =====================================================================
+        //  ITEM ICONS  (drawn as SVG so the game stays one text file)
+        // =====================================================================
+        function shade(hex, amt) {
+            const n = parseInt(hex.slice(1), 16);
+            const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
+            const mix = c => Math.round((t - c) * p + c);
+            const r = mix(n >> 16), g = mix((n >> 8) & 255), b = mix(n & 255);
+            return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+        }
+
+        // Plain icons: simple silhouettes in the rarity colour.
+        const PLAIN_ICONS = {
+            gloves: (c, d) => `
+                <g fill="${c}" stroke="${d}" stroke-width="2" stroke-linejoin="round">
+                    <path d="M18 38 L10 29 a3.6 3.6 0 0 1 5.5 -4.6 L21 31"/>
+                    <rect x="18" y="13" width="7" height="22" rx="3.5"/>
+                    <rect x="25" y="9" width="7" height="26" rx="3.5"/>
+                    <rect x="32" y="10" width="7" height="25" rx="3.5"/>
+                    <rect x="39" y="14" width="7" height="21" rx="3.5"/>
+                    <path d="M18 29 H46 V41 C46 48 41 52 33 52 C24 52 18 48 18 41 Z"/>
+                    <rect x="20" y="50" width="24" height="8" rx="2" fill="${shade(c, -0.25)}"/>
+                </g>
+                <path d="M22 33 H42" stroke="#fff" stroke-width="1.5" opacity=".25"/>`,
+            pistol: (c, d) => `
+                <g fill="${c}" stroke="${d}" stroke-width="2" stroke-linejoin="round">
+                    <path d="M37 29 H52 L48 52 H34 Z"/>
+                    <rect x="7" y="18" width="48" height="11" rx="2"/>
+                </g>
+                <path d="M27 29 V34 a5 5 0 0 0 5 5 H36" fill="none" stroke="${d}" stroke-width="2.5"/>
+                <rect x="11" y="20.5" width="32" height="2.5" rx="1" fill="#fff" opacity=".25"/>
+                <path d="M39 34 H48 M38.5 40 H47 M38 46 H46" stroke="${d}" stroke-width="1.2" opacity=".6"/>`,
+            charm: (c, d) => `
+                <circle cx="32" cy="10" r="5" fill="none" stroke="${d}" stroke-width="2.5"/>
+                <path d="M32 15 V21" stroke="${d}" stroke-width="2.5"/>
+                <path d="M32 21 L46 29 V43 L32 53 L18 43 V29 Z" fill="${c}" stroke="${d}" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M32 27 L40 32 V40 L32 46 L24 40 V32 Z" fill="#fff" opacity=".18"/>`
+        };
+
+        // Cool icons: detailed art using the crate's theme colours (a, b).
+        const COOL_ICONS = {
+            combat: (a, b, d, id) => `
+                <defs>${bladeGrad(id, b)}${handleGrad(id, a)}</defs>
+                <g transform="rotate(-35 32 32)">
+                    <path d="M2 31 L14 25.5 H38 V37 H17 C9 37 5 35 2 31 Z" fill="url(#${id}bl)" stroke="${d}" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M16 29.5 H36" stroke="${shade(b, -0.5)}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+                    <path d="M18 35.6 H37" stroke="#fff" stroke-width="1" opacity=".7"/>
+                    <rect x="38" y="21" width="4" height="20" rx="1.5" fill="${shade(a, 0.3)}" stroke="${d}" stroke-width="1.5"/>
+                    <rect x="42" y="26" width="17" height="10" rx="3" fill="url(#${id}hd)" stroke="${d}" stroke-width="1.5"/>
+                    <path d="M46 26.6 V35.4 M50 26.6 V35.4 M54 26.6 V35.4" stroke="${shade(a, -0.6)}" stroke-width="1.2"/>
+                    <circle cx="60" cy="31" r="2.6" fill="${shade(a, 0.3)}" stroke="${d}" stroke-width="1.3"/>
+                </g>`,
+            karambit: (a, b, d, id) => `
+                <defs>${bladeGrad(id, b)}${handleGrad(id, a)}</defs>
+                <g transform="rotate(-12 32 32)">
+                    <path d="M31 21 C18 21 8 31 6 52 C11 40 19 32 31 30 Z" fill="url(#${id}bl)" stroke="${d}" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M28 28.5 C19 31 12 38 8.5 47" stroke="#fff" stroke-width="1" fill="none" opacity=".7"/>
+                    <circle cx="54" cy="25.5" r="6.5" fill="none" stroke="${d}" stroke-width="6"/>
+                    <circle cx="54" cy="25.5" r="6.5" fill="none" stroke="${shade(a, 0.3)}" stroke-width="3.5"/>
+                    <rect x="29" y="20" width="21" height="11" rx="4" fill="url(#${id}hd)" stroke="${d}" stroke-width="1.5"/>
+                    <circle cx="35" cy="25.5" r="1.4" fill="${shade(a, 0.6)}"/>
+                    <circle cx="43" cy="25.5" r="1.4" fill="${shade(a, 0.6)}"/>
+                </g>`,
+            butterfly: (a, b, d, id) => `
+                <defs>${bladeGrad(id, b)}${handleGrad(id, a)}</defs>
+                <g transform="rotate(-30 32 32)">
+                    <g transform="rotate(-13 35 32)">
+                        <rect x="34" y="27" width="27" height="5.5" rx="2.7" fill="url(#${id}hd)" stroke="${d}" stroke-width="1.4"/>
+                        <circle cx="44" cy="29.75" r="1.2" fill="${d}"/><circle cx="50" cy="29.75" r="1.2" fill="${d}"/><circle cx="56" cy="29.75" r="1.2" fill="${d}"/>
+                    </g>
+                    <g transform="rotate(13 35 32)">
+                        <rect x="34" y="31.5" width="27" height="5.5" rx="2.7" fill="url(#${id}hd)" stroke="${d}" stroke-width="1.4"/>
+                        <circle cx="44" cy="34.25" r="1.2" fill="${d}"/><circle cx="50" cy="34.25" r="1.2" fill="${d}"/><circle cx="56" cy="34.25" r="1.2" fill="${d}"/>
+                    </g>
+                    <path d="M3 32 L13 27.5 H36 V36.5 H11 C7 36.5 4 35 3 32 Z" fill="url(#${id}bl)" stroke="${d}" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M12 35 H35" stroke="#fff" stroke-width="1" opacity=".7"/>
+                    <circle cx="36" cy="32" r="2.4" fill="${shade(a, 0.4)}" stroke="${d}" stroke-width="1.2"/>
+                </g>`,
+            cleaver: (a, b, d, id) => `
+                <defs>${bladeGrad(id, b)}${handleGrad(id, a)}</defs>
+                <g transform="rotate(-20 32 32)">
+                    <path d="M4 16 H42 V45 H16 C9 45 4 41 4 34 Z" fill="url(#${id}bl)" stroke="${d}" stroke-width="1.5" stroke-linejoin="round"/>
+                    <rect x="5" y="17" width="36" height="4" fill="${shade(b, -0.35)}" opacity=".6"/>
+                    <path d="M8 42 C11 43.5 13 43.8 16 43.8 H41" stroke="#fff" stroke-width="1.2" fill="none" opacity=".7"/>
+                    <circle cx="12" cy="25" r="3.2" fill="#0e1019" stroke="${d}" stroke-width="1.3"/>
+                    <rect x="42" y="25" width="18" height="10" rx="3" fill="url(#${id}hd)" stroke="${d}" stroke-width="1.5"/>
+                    <circle cx="48" cy="30" r="1.4" fill="${shade(a, 0.6)}"/><circle cx="54" cy="30" r="1.4" fill="${shade(a, 0.6)}"/>
+                </g>`,
+            gloves: (a, b, d, id) => `
+                <defs>${handleGrad(id, a)}</defs>
+                <g fill="url(#${id}hd)" stroke="${d}" stroke-width="1.8" stroke-linejoin="round">
+                    <path d="M18 38 L10 29 a3.6 3.6 0 0 1 5.5 -4.6 L21 31"/>
+                    <rect x="18" y="13" width="7" height="22" rx="3.5"/>
+                    <rect x="25" y="9" width="7" height="26" rx="3.5"/>
+                    <rect x="32" y="10" width="7" height="25" rx="3.5"/>
+                    <rect x="39" y="14" width="7" height="21" rx="3.5"/>
+                    <path d="M18 29 H46 V41 C46 48 41 52 33 52 C24 52 18 48 18 41 Z"/>
+                </g>
+                <g fill="${b}" stroke="${d}" stroke-width="1.3">
+                    <rect x="18.5" y="16" width="6" height="4" rx="1.5"/><rect x="25.5" y="12" width="6" height="4" rx="1.5"/>
+                    <rect x="32.5" y="13" width="6" height="4" rx="1.5"/><rect x="39.5" y="17" width="6" height="4" rx="1.5"/>
+                    <rect x="17" y="27" width="30" height="6" rx="2"/>
+                </g>
+                <path d="M24 39 L32 44 L40 39" fill="none" stroke="${b}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect x="19" y="49" width="26" height="10" rx="2" fill="${shade(b, -0.2)}" stroke="${d}" stroke-width="1.5"/>
+                <path d="M23 51.5 V56.5 M28 51.5 V56.5 M33 51.5 V56.5 M38 51.5 V56.5" stroke="${d}" stroke-width="1" opacity=".5"/>
+                <path d="M21 31 H43" stroke="#fff" stroke-width="1" opacity=".45"/>`,
+            pistol: (a, b, d, id) => `
+                <defs>${bladeGrad(id, b)}${handleGrad(id, a)}</defs>
+                <path d="M37 29 H52 L48 53 H33 Z" fill="url(#${id}hd)" stroke="${d}" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M39 33 L48 33 M38.5 37 L47.5 37 M38 41 L47 41 M37.5 45 L46.5 45 M37 49 L46 49" stroke="${shade(a, -0.6)}" stroke-width="1.2"/>
+                <path d="M27 29 V34 a5 5 0 0 0 5 5 H36" fill="none" stroke="${d}" stroke-width="2.5"/>
+                <rect x="5" y="17" width="50" height="12" rx="2" fill="url(#${id}bl)" stroke="${d}" stroke-width="1.8"/>
+                <rect x="3" y="20" width="3" height="6" rx="1" fill="${shade(b, -0.4)}" stroke="${d}" stroke-width="1"/>
+                <path d="M30 17.5 V28.5 M33 17.5 V28.5 M36 17.5 V28.5 M39 17.5 V28.5" stroke="${shade(b, -0.4)}" stroke-width="1"/>
+                <path d="M8 23 H26" stroke="${a}" stroke-width="2.2" stroke-linecap="round"/>
+                <rect x="9" y="19" width="16" height="1.6" rx=".8" fill="#fff" opacity=".6"/>
+                <rect x="49" y="14" width="4" height="3" rx="1" fill="${d}"/>`,
+            charm: (a, b, d, id) => `
+                <defs>
+                    <linearGradient id="${id}gm" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="${shade(a, 0.5)}"/><stop offset=".55" stop-color="${a}"/><stop offset="1" stop-color="${shade(b, -0.2)}"/>
+                    </linearGradient>
+                </defs>
+                <circle cx="32" cy="8" r="4.5" fill="none" stroke="${shade(b, -0.2)}" stroke-width="2.5"/>
+                <path d="M32 12.5 V18" stroke="${shade(b, -0.2)}" stroke-width="2.5"/>
+                <path d="M32 18 L48 27 V43 L32 56 L16 43 V27 Z" fill="url(#${id}gm)" stroke="${d}" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M32 18 V56 M16 27 L32 37 L48 27 M16 43 L32 37 L48 43" stroke="#fff" stroke-width="1" fill="none" opacity=".35"/>
+                <path d="M32 18 L16 27 L32 37 Z" fill="#fff" opacity=".22"/>
+                <path d="M52 12 l1.2 3 l3 1.2 l-3 1.2 l-1.2 3 l-1.2 -3 l-3 -1.2 l3 -1.2 Z" fill="#fff"/>
+                <path d="M11 45 l.9 2.2 l2.2 .9 l-2.2 .9 l-.9 2.2 l-.9 -2.2 l-2.2 -.9 l2.2 -.9 Z" fill="#fff" opacity=".8"/>`
+        };
+
+        function bladeGrad(id, b) {
+            return `<linearGradient id="${id}bl" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="${shade(b, 0.65)}"/><stop offset=".5" stop-color="${b}"/><stop offset="1" stop-color="${shade(b, -0.35)}"/>
+                    </linearGradient>`;
+        }
+        function handleGrad(id, a) {
+            return `<linearGradient id="${id}hd" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="${shade(a, 0.3)}"/><stop offset="1" stop-color="${shade(a, -0.45)}"/>
+                    </linearGradient>`;
+        }
+
+        let iconSeq = 0;
+        // glow: pulse a glow around cool items (off for spinner tiles - too heavy)
+        function itemIcon(item, size, glow = true) {
+            const r = RARITY[item.rarity];
+            let body;
+            if (isCool(item)) {
+                const [a, b] = item.colors;
+                body = COOL_ICONS[item.shape](a, b, shade(a, -0.75), 'ic' + (iconSeq++));
+            } else {
+                body = PLAIN_ICONS[item.shape](r.color, shade(r.color, -0.6));
+            }
+            const fx = isCool(item) && glow ? `class="cool-glow" style="--glow:${r.color}"` : '';
+            return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" ${fx}>${body}</svg>`;
+        }
+
+        // =====================================================================
+        //  CRATE CLICKING
+        // =====================================================================
+        function hitCrate(e) {
+            if (spinning || answering) return;
+            const crate = currentCrate();
+
+            if (affordableCount(crate) < 1) {
+                floatText('NEED $' + formatNumber(cratePrice(crate)), '#f87171', e);
+                return;
+            }
+
+            shakeCrate();
+            const crit = Math.random() * 100 < stats.crit;
+            const dmg = stats.power * (crit ? CRIT_MULT : 1);
+            state.hp -= dmg;
+            if (crit) floatText('CRIT -' + formatDamage(dmg), '#fb923c', e, true);
+            else floatText('-' + formatDamage(dmg), '#ffffff', e);
+
+            if (state.hp <= 0) openWithQuestion(crate);
+            updateCrateVisuals();
+        }
+
+        // Study mode: the crate only opens if the question is answered right.
+        async function openWithQuestion(crate) {
+            if (!state.study.enabled) return breakCrate(crate);
+            answering = true;
+            const correct = await askQuestion();
+            answering = false;
+            saveGame();
+            if (correct) breakCrate(crate);
+            else { state.hp = crate.hp; updateCrateVisuals(); }
+        }
+
+        function breakCrate(crate) {
+            const count = affordableCount(crate);
+            if (count < 1) { state.hp = crate.hp; updateCrateVisuals(); return; }
+            state.credits -= cratePrice(crate) * count;
+            updateHUD();
+
+            // Roll everything now and save immediately, so closing the tab
+            // mid-spin loses nothing. The header catches up after the spin.
+            const results = [];
+            let winnings = 0;
+            for (let i = 0; i < count; i++) {
+                const item = rollItemDef(crate, stats.luck);
+                const gear = isCool(item) ? rollGear(item) : null;
+                // Auto-sell follows the rarity toggles for every item, knives included.
+                const sold = !!state.settings.autoSell[item.rarity];
+                const value = sellPrice(item, gear);
+                if (sold) winnings += value;
+                else if (gear) state.gear.push(gear);
+                else addToBag(item);
+                results.push({ item, gear, sold, value });
+            }
+            state.credits += winnings;
+            state.stats.opened += count;
+            state.stats.earned += winnings;
+            state.hp = crate.hp;
+            saveGame();
+
+            playSpin(crate, results);
+        }
+
+        // =====================================================================
+        //  SPINNER  (one row per crate)
+        // =====================================================================
+        async function playSpin(crate, results) {
+            spinning = true;
+            const overlay = document.getElementById('spin-overlay');
+            const rowsBox = document.getElementById('spin-rows');
+            const okay = document.getElementById('btn-okay');
+
+            rowsBox.innerHTML = '';
+            document.getElementById('spin-fx').innerHTML = '';
+            document.getElementById('spin-banner').classList.add('hidden');
+            overlay.classList.remove('vb-screen-shake');
+            okay.classList.add('hidden');
+            overlay.style.opacity = '1';
+            overlay.classList.remove('hidden');
+
+            // Layout: square tiles, each row a narrow window about SPIN_VISIBLE_TILES
+            // wide. Past SPIN_ONE_COLUMN crates the rows split into 2 columns so the
+            // tiles stay big instead of shrinking.
+            const gap = 8;
+            const cols = results.length > SPIN_ONE_COLUMN ? 2 : 1;
+            const perCol = Math.ceil(results.length / cols);
+            rowsBox.style.display = 'grid';
+            rowsBox.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+            rowsBox.style.alignContent = 'center';
+            rowsBox.style.justifyItems = 'center';
+            const colGap = 28;   // wider gap between the two columns so they read as separate
+            rowsBox.style.rowGap = gap + 'px';
+            rowsBox.style.columnGap = colGap + 'px';
+
+            // Rows fill the whole area (no frame around them); the tiles are the boxes.
+            const colW = Math.floor((rowsBox.clientWidth - colGap * (cols - 1)) / cols);
+            const maxRowH = Math.floor((rowsBox.clientHeight - gap * (perCol - 1)) / perCol);
+            const tile = Math.max(28, Math.min(SPIN_MAX_TILE, maxRowH - 10));
+            const step = tile + 10;
+            const rowH = tile + 16;   // a little room so the winning tile can pop
+            const rowW = colW;
+            const speed = 1 + 0.25 * upgradeLevel('speed');
+            // Tiles fade out at the edges instead of hitting a hard box edge.
+            const fade = 'linear-gradient(to right, transparent, #000 7%, #000 93%, transparent)';
+
+            const rows = results.map(() => {
+                const row = document.createElement('div');
+                row.className = 'relative shrink-0';
+                row.style.height = rowH + 'px';
+                row.style.width = rowW + 'px';
+                row.innerHTML = `
+                    <div class="absolute inset-0 overflow-hidden" style="-webkit-mask-image:${fade};mask-image:${fade}">
+                        <div class="strip absolute top-0 left-0 h-full flex items-center will-change-transform" style="gap:10px"></div>
+                    </div>
+                    <div class="absolute left-1/2 top-0 bottom-0 w-1 bg-yellow-400 shadow-[0_0_20px_yellow] -translate-x-1/2 z-10"></div>
+                    <div class="result absolute right-3 top-1/2 -translate-y-1/2 z-20 hidden"></div>`;
+                rowsBox.appendChild(row);
+                return row;
+            });
+
+            const animations = results.map((res, i) => {
+                const row = rows[i];
+                const strip = row.querySelector('.strip');
+                const winnerIdx = 30;
+                const tileCount = winnerIdx + Math.ceil(rowW / 2 / step) + 2;
+
+                let html = '';
+                for (let t = 0; t < tileCount; t++) {
+                    html += tileHTML(t === winnerIdx ? res.item : rollItemDef(crate, 1), tile);
+                }
+                strip.innerHTML = html;
+
+                const jitter = (Math.random() - 0.5) * tile * 0.7;
+                const target = rowW / 2 - (winnerIdx * step + tile / 2) + jitter;
+
+                return strip.animate(
+                    [{ transform: 'translateX(0px)' }, { transform: `translateX(${target}px)` }],
+                    { duration: (SPIN_TIME + i * SPIN_STAGGER) / speed * 1000, easing: 'cubic-bezier(0.12, 0.8, 0.2, 1)', fill: 'forwards' }
+                ).finished.then(() => revealRow(row, res, strip.children[winnerIdx]));
+            });
+
+            await Promise.all(animations);
+
+            const specials = results.filter(res => isSpecial(res.item));
+            if (specials.length) {
+                const best = RARITY[specials.reduce((a, b) => RARITY[b.item.rarity].rank > RARITY[a.item.rarity].rank ? b : a).item.rarity];
+                flashScreen(best.flash);
+                showBanner(best);
+                if (best.rank >= RARITY.mythic.rank) shakeOverlay();
+                await waitForOkay(okay);
+            } else {
+                await sleep(RESULT_HOLD * 1000);
+            }
+
+            overlay.style.opacity = '0';
+            await sleep(300);
+            overlay.classList.add('hidden');
+            document.getElementById('spin-fx').innerHTML = '';
+            document.getElementById('spin-banner').classList.add('hidden');
+
+            spinning = false;
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        function tileHTML(item, size) {
+            const r = RARITY[item.rarity];
+            return `<div class="shrink-0 rounded-lg border-2 flex items-center justify-center"
+                         style="width:${size}px;height:${size}px;border-color:${r.color};background:linear-gradient(to bottom, ${r.color}40, #11131f)">
+                        ${itemIcon(item, Math.round(size * 0.78), false)}
+                    </div>`;
+        }
+
+        function revealRow(row, res, winnerTile) {
+            const { item, gear, sold, value } = res;
+            const r = RARITY[item.rarity];
+            const good = isSpecial(item);
+            if (good) playTileFx(winnerTile, item.rarity);
+            winnerTile.style.transition = 'transform 0.2s, box-shadow 0.2s';
+            winnerTile.style.transform = 'scale(1.06)';
+            winnerTile.style.boxShadow = good
+                ? `0 0 30px ${r.color}, 0 0 60px ${r.color}88`
+                : `0 0 18px ${r.color}`;
+
+            let tag;
+            if (sold) tag = `<div class="text-xs font-mono text-yellow-400">+$${formatNumber(value)}</div>`;
+            else tag = `<div class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded" style="color:${r.color};background:${r.color}22">${gear ? 'To Gear' : 'In Bag'}</div>`;
+            const maxed = gear && isMaxed(gear) ? `<span class="ml-1 px-1 rounded bg-yellow-400 text-black text-[8px] font-black">MAXED</span>` : '';
+
+            const result = row.querySelector('.result');
+            result.innerHTML = `
+                <div class="flex items-center gap-3 bg-black/85 border rounded-lg px-3 py-1.5" style="border-color:${r.color}">
+                    <div class="text-right leading-tight">
+                        <div class="text-[9px] font-bold uppercase tracking-widest" style="color:${r.color}">${r.name}${item.slot === 'knife' ? ' Knife' : ''}${maxed}</div>
+                        <div class="text-xs font-bold text-white">${item.name}</div>
+                    </div>
+                    ${tag}
+                </div>`;
+            result.classList.remove('hidden');
+        }
+
+        // =====================================================================
+        //  PULL ANIMATIONS  (one style per rarity; see isSpecial for when)
+        // =====================================================================
+        const STAR_SHAPE = 'polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%)';
+        const RAINBOW = ['#ff4d4d', '#ffb84d', '#fff24d', '#4dff88', '#4dd2ff', '#9b6dff', '#ff6df0'];
+
+        // Make an effect element in the spinner's effect layer; it cleans itself up.
+        function fx(cls, style, vars = {}, life = 2600) {
+            const el = document.createElement('div');
+            el.className = cls;
+            Object.assign(el.style, style);
+            Object.entries(vars).forEach(([k, v]) => el.style.setProperty(k, v));
+            document.getElementById('spin-fx').appendChild(el);
+            if (life) setTimeout(() => el.remove(), life);
+            return el;
+        }
+
+        // Particles flying out from (x, y)
+        function burst(x, y, colors, count, dist, size = 7) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const d = dist * (0.5 + Math.random() * 0.7);
+                const c = pick(colors);
+                const s = size * (0.6 + Math.random() * 0.8);
+                fx('vb-particle', { left: x + 'px', top: y + 'px', width: s + 'px', height: s + 'px', background: c, boxShadow: `0 0 8px ${c}` },
+                   { '--dx': Math.cos(a) * d + 'px', '--dy': Math.sin(a) * d + 'px', '--t': (0.8 + Math.random() * 0.6) + 's' });
+            }
+        }
+
+        function rings(x, y, size, colors, count, gap = 0.15) {
+            for (let i = 0; i < count; i++) {
+                fx('vb-ring', { left: x + 'px', top: y + 'px', width: size + 'px', height: size + 'px',
+                                borderWidth: '3px', borderColor: colors[i % colors.length], animationDelay: i * gap + 's',
+                                boxShadow: `0 0 12px ${colors[i % colors.length]}` });
+            }
+        }
+
+        const TILE_FX = {
+            // Gold rays spinning out behind the tile + a gold spark burst
+            legendary: (c) => {
+                const s = c.size * 2.8;
+                fx('vb-rays', { left: c.x + 'px', top: c.y + 'px', width: s + 'px', height: s + 'px',
+                                background: 'repeating-conic-gradient(from 0deg, rgba(250,204,21,.75) 0deg 7deg, transparent 7deg 30deg)',
+                                webkitMaskImage: 'radial-gradient(circle, #000 25%, transparent 70%)',
+                                maskImage: 'radial-gradient(circle, #000 25%, transparent 70%)' });
+                burst(c.x, c.y, ['#facc15', '#fde68a', '#ffffff'], 18, c.size * 1.2);
+            },
+            // Pink-red shockwaves + a big burst
+            mythic: (c) => {
+                rings(c.x, c.y, c.size, ['#fb3a6b', '#f472b6', '#fb3a6b'], 3);
+                burst(c.x, c.y, ['#fb3a6b', '#f472b6', '#ffffff'], 26, c.size * 1.7, 8);
+            },
+            // Beam of holy light from the top + rising sparkles
+            divine: (c) => {
+                fx('vb-beam', { left: c.x + 'px', top: '0px', width: c.size * 0.9 + 'px', height: c.y + 'px',
+                                background: 'linear-gradient(to bottom, rgba(255,241,193,0), rgba(255,241,193,.5) 55%, rgba(255,255,255,.95))',
+                                filter: 'blur(3px)' });
+                rings(c.x, c.y, c.size, ['#ffffff', '#fff1c1'], 2, 0.25);
+                for (let i = 0; i < 22; i++) {
+                    const s = 6 + Math.random() * 8;
+                    fx('vb-rise', { left: c.x + (Math.random() - 0.5) * c.size + 'px', top: c.y + 'px', width: s + 'px', height: s + 'px',
+                                    background: pick(['#ffffff', '#fff1c1', '#fde68a']), clipPath: STAR_SHAPE, animationDelay: Math.random() * 0.6 + 's' },
+                       { '--dx': (Math.random() - 0.5) * c.size + 'px', '--dy': -(c.size + Math.random() * c.size * 1.5) + 'px', '--t': (1.4 + Math.random()) + 's' }, 3200);
+                }
+            },
+            // Rainbow everything: tile cycles colours, rainbow rings + burst, stars across the screen
+            celestial: (c, tile) => {
+                tile.classList.add('vb-hue');
+                rings(c.x, c.y, c.size, RAINBOW, 6, 0.12);
+                burst(c.x, c.y, RAINBOW, 40, c.size * 2.2, 9);
+                const layer = document.getElementById('spin-fx');
+                for (let i = 0; i < 45; i++) {
+                    const s = 6 + Math.random() * 12;
+                    fx('vb-star', { left: Math.random() * layer.clientWidth + 'px', top: Math.random() * layer.clientHeight + 'px',
+                                    width: s + 'px', height: s + 'px', background: pick(RAINBOW), clipPath: STAR_SHAPE,
+                                    animationDelay: Math.random() * 1.4 + 's' },
+                       { '--t': (1 + Math.random()) + 's' }, 0);
+                }
+            }
+        };
+
+        function playTileFx(tile, rarity) {
+            const box = document.getElementById('spin-overlay').getBoundingClientRect();
+            const t = tile.getBoundingClientRect();
+            const c = { x: t.left + t.width / 2 - box.left, y: t.top + t.height / 2 - box.top, size: t.width };
+            if (TILE_FX[rarity]) TILE_FX[rarity](c, tile);
+        }
+
+        function showBanner(r) {
+            const el = document.getElementById('spin-banner');
+            el.innerText = r.name + '!';
+            el.style.color = r.color;
+            el.style.textShadow = `0 0 20px ${r.color}, 0 0 40px ${r.color}`;
+            el.className = el.className.replace(/\s*(hidden|vb-banner|vb-hue)/g, '');
+            void el.offsetWidth;
+            el.classList.add('vb-banner');
+            if (r.id === 'celestial') el.classList.add('vb-hue');
+        }
+
+        function shakeOverlay() {
+            const overlay = document.getElementById('spin-overlay');
+            overlay.classList.remove('vb-screen-shake');
+            void overlay.offsetWidth;
+            overlay.classList.add('vb-screen-shake');
+        }
+
+        function waitForOkay(btn) {
+            return new Promise(resolve => {
+                btn.classList.remove('hidden');
+                btn.disabled = true;
+                btn.style.opacity = '0.4';
+                setTimeout(() => { btn.disabled = false; btn.style.opacity = '1'; }, OKAY_DELAY * 1000);
+                btn.onclick = () => {
+                    if (btn.disabled) return;
+                    btn.onclick = null;
+                    btn.classList.add('hidden');
+                    resolve();
+                };
+            });
+        }
+
+        // =====================================================================
+        //  VISUAL EFFECTS
+        // =====================================================================
+        function shakeCrate() {
+            const visual = document.getElementById('crate-visual');
+            visual.classList.remove('shake');
+            void visual.offsetWidth;
+            visual.classList.add('shake');
+        }
+
+        function floatText(text, color, e, big) {
+            const box = document.getElementById('vfx-container');
+            const rect = box.getBoundingClientRect();
+            const x = e ? e.clientX - rect.left : rect.width / 2;
+            const y = e ? e.clientY - rect.top : rect.height / 2;
+            const el = document.createElement('div');
+            el.className = `absolute font-bold font-orbitron ${big ? 'text-2xl' : 'text-lg'} animate-floatUp pointer-events-none whitespace-nowrap`;
+            el.style.left = x + 'px';
+            el.style.top = y + 'px';
+            el.style.color = color;
+            el.style.textShadow = `0 0 10px ${color}`;
+            el.innerText = text;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function flashScreen(cls) {
+            if (!cls) return;
+            const flash = document.getElementById('flash-overlay');
+            flash.className = `fixed inset-0 pointer-events-none transition-opacity duration-300 z-[60] ${cls} opacity-60`;
+            setTimeout(() => flash.classList.replace('opacity-60', 'opacity-0'), cls === 'flash-rainbow' ? 1200 : 400);
+        }
+
+        // =====================================================================
+        //  HUD + CRATE DISPLAY
+        // =====================================================================
+        function updateHUD() {
+            document.getElementById('header-tokens').innerText = formatTokens(state.tokens);
+            document.getElementById('stat-power').innerText = formatDamage(stats.power);
+            document.getElementById('stat-luck').innerText = stats.luck.toFixed(2) + 'x';
+            document.getElementById('stat-crit').innerText = stats.crit > 0 ? `${+stats.crit.toFixed(1)}% crit` : '';
+            document.getElementById('stat-sell').innerText = stats.sell > 1 ? `+${+((stats.sell - 1) * 100).toFixed(1)}% sell` : '';
+            if (spinning) return; // credits catch up once the spin finishes
+            document.getElementById('header-credits').innerText = '$' + formatNumber(state.credits);
+            if (state.activeTab === 'store' || state.activeTab === 'crates') rerenderSidebar();
+            updateCrateVisuals();
+        }
+
+        function updateCrateVisuals() {
+            const crate = currentCrate();
+            const nameEl = document.getElementById('crate-name');
+            nameEl.innerText = crate.name;
+            nameEl.style.color = crate.color;
+            document.getElementById('crate-border').style.borderColor = crate.color;
+            document.getElementById('crate-icon-wrapper').style.color = crate.color;
+
+            const count = affordableCount(crate);
+            const sub = document.getElementById('crate-sub');
+            if (count < 1) {
+                sub.innerHTML = `<span class="text-red-400">Need $${formatNumber(cratePrice(crate))}</span>`;
+            } else {
+                const cost = crate.price === 0 ? 'FREE' : '$' + formatNumber(cratePrice(crate) * count);
+                sub.innerText = `Opening x${count} - ${cost}`;
+            }
+
+            renderOpenPicker();
+
+            const hp = Math.max(0, Math.ceil(state.hp));
+            document.getElementById('hp-text').innerText = `${hp} / ${crate.hp}`;
+            document.getElementById('hp-bar').style.width = (hp / crate.hp * 100) + '%';
+        }
+
+        // =====================================================================
+        //  SIDEBAR TABS
+        // =====================================================================
+        const TABS = [
+            { id: 'crates',    label: 'Crates', icon: 'package',      render: renderCratesTab },
+            { id: 'store',     label: 'Shop',   icon: 'shopping-bag', render: renderStoreTab },
+            { id: 'inventory', label: 'Loot',   icon: 'layout-grid',  render: renderInventoryTab },
+            { id: 'gear',      label: 'Gear',   icon: 'swords',       render: renderGearTab },
+            { id: 'miner',     label: 'Miner',  icon: 'pickaxe',      render: renderMinerTab },
+            { id: 'rebirth',   label: 'Rebirth', icon: 'crown',       render: renderRebirthTab },
+            { id: 'study',     label: 'Study',  icon: 'graduation-cap', render: renderStudyTab },
+            { id: 'settings',  label: 'Cfg',    icon: 'sliders',      render: renderSettingsTab }
+        ];
+
+        const TAB_ON  = 'flex-1 min-w-[48px] py-4 flex flex-col items-center gap-1 transition-all border-b-2 border-blue-500 text-blue-400 bg-blue-900/10';
+        const TAB_OFF = 'flex-1 min-w-[48px] py-4 flex flex-col items-center gap-1 transition-all border-b-2 border-transparent text-gray-500 hover:text-gray-300 hover:bg-gray-800';
+
+        function renderTabBar() {
+            document.getElementById('tab-bar').innerHTML = TABS.map(t => `
+                <button onclick="switchTab('${t.id}')" class="${t.id === state.activeTab ? TAB_ON : TAB_OFF}">
+                    <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+                    <span class="text-[9px] font-bold uppercase tracking-wide">${t.label}</span>
+                </button>`).join('');
+        }
+
+        function switchTab(tabId) {
+            if (tabId !== 'miner' && miner.active) stopMiner('IDLE');
+            state.activeTab = tabId;
+            confirmSellUid = null;
+            renderTabBar();
+            rerenderSidebar();
+        }
+
+        function renderSidebar() {
+            const container = document.getElementById('sidebar-content');
+            const scroll = container.scrollTop;
+            const tab = TABS.find(t => t.id === state.activeTab) || TABS[0];
+            container.innerHTML = '';
+            tab.render(container);
+            container.scrollTop = scroll;
+        }
+
+        function rerenderSidebar() {
+            renderSidebar();
+            lucide.createIcons();
+        }
+
+        function sectionTitle(text, right = '') {
+            return `<div class="flex items-end justify-between mb-4 px-1">
+                        <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest">${text}</h3>${right}
+                    </div>`;
+        }
+
+        // ---- CRATES TAB ----
+        function renderCratesTab(container) {
+            const cards = CRATES.map(crate => {
+                const active = crate.id === state.activeCrate;
+                const total = Object.values(crate.weights).reduce((a, b) => a + b, 0);
+                const rars = RARITIES.filter(r => crate.weights[r.id]);
+                const bar = rars.map(r => `<div style="width:${crate.weights[r.id] / total * 100}%;background:${r.color}"></div>`).join('');
+                const odds = rars.map(r => `<span style="color:${r.color}">${+(crate.weights[r.id] / total * 100).toFixed(1)}%</span>`).join(' ');
+                const open = openContents.has(crate.id);
+                let contents = '';
+                if (open) {
+                    const items = crate.itemIds.map(id => ITEMS[id]).sort((a, b) => RARITY[b.rarity].rank - RARITY[a.rarity].rank);
+                    contents = `<div class="grid grid-cols-4 gap-1.5 mt-3">${items.map(it => {
+                        const r = RARITY[it.rarity];
+                        return `<div class="rounded-md border p-1 flex flex-col items-center text-center" style="border-color:${r.color}66;background:${r.color}12" title="${it.name}">
+                                    ${itemIcon(it, 36)}
+                                    <div class="text-[8px] leading-tight text-gray-300 mt-0.5 line-clamp-2">${it.name}</div>
+                                </div>`;
+                    }).join('')}</div>`;
+                }
+                return `
+                    <div onclick="selectCrate('${crate.id}')" class="p-3 rounded-xl border-2 cursor-pointer transition-all ${active ? 'bg-blue-900/20 border-blue-500 shadow-[0_0_15px_rgba(59,130,246,0.2)]' : 'bg-gray-900/50 border-gray-800 hover:border-gray-600'}">
+                        <div class="flex justify-between items-center mb-2">
+                            <div class="flex items-center gap-3">
+                                <div class="p-2 rounded-lg ${active ? 'bg-blue-900' : 'bg-gray-800'}">
+                                    <i data-lucide="hexagon" class="w-4 h-4" style="color:${crate.color}"></i>
+                                </div>
+                                <div>
+                                    <div class="font-bold text-sm ${active ? 'text-white' : 'text-gray-400'}">${crate.name}</div>
+                                    <div class="text-[10px] text-gray-500">${crate.desc} ${crate.hp} HP</div>
+                                </div>
+                            </div>
+                            <div class="text-xs font-mono bg-gray-950 px-2 py-1 rounded border border-gray-800 ${crate.price === 0 ? 'text-green-400' : 'text-yellow-400'}">
+                                ${crate.price === 0 ? 'FREE' : '$' + formatNumber(cratePrice(crate))}
+                            </div>
+                        </div>
+                        <div class="flex h-1.5 rounded-full overflow-hidden bg-gray-950">${bar}</div>
+                        <div class="flex justify-between items-center mt-1.5">
+                            <div class="text-[10px] font-mono flex flex-wrap gap-x-2">${odds}</div>
+                            <button onclick="event.stopPropagation(); toggleContents('${crate.id}')" class="text-[10px] font-bold uppercase text-gray-500 hover:text-white shrink-0 ml-2">${open ? 'Hide' : 'Items'}</button>
+                        </div>
+                        ${contents}
+                    </div>`;
+            }).join('');
+            container.innerHTML = sectionTitle('Select Container') + `<div class="space-y-3 pb-8">${cards}</div>`;
+        }
+
+        function toggleContents(id) {
+            if (openContents.has(id)) openContents.delete(id); else openContents.add(id);
+            rerenderSidebar();
+        }
+
+        function selectCrate(id) {
+            if (spinning || answering || id === state.activeCrate) return;
+            state.activeCrate = id;
+            state.hp = CRATE[id].hp;
+            saveGame();
+            updateCrateVisuals();
+            rerenderSidebar();
+        }
+
+        // ---- SHOP TAB ----
+        function renderStoreTab(container) {
+            const card = upg => {
+                const lvl = upgradeLevel(upg.id);
+                const maxed = upg.max !== undefined && lvl >= upg.max;
+                const cost = upgradeCost(upg);
+                const tokens = upg.currency === 'tokens';
+                const have = tokens ? state.tokens : state.credits;
+                const canBuy = !maxed && have >= cost;
+                const price = tokens ? `${formatNumber(cost)} TK` : '$' + formatNumber(cost);
+                const on = tokens ? 'border-red-600 text-red-400 bg-red-900/20 hover:bg-red-900/40' : 'border-yellow-600 text-yellow-400 bg-yellow-900/20 hover:bg-yellow-900/40';
+                return `
+                    <div class="p-3 rounded-xl border-2 border-gray-800 bg-gray-900/50 flex items-center gap-3">
+                        <div class="p-2 rounded-lg bg-gray-800"><i data-lucide="${upg.icon}" class="w-4 h-4 ${tokens ? 'text-red-400' : 'text-blue-400'}"></i></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="font-bold text-sm text-white">${upg.name} <span class="text-[10px] font-mono text-gray-500">LV ${lvl}${upg.max !== undefined ? '/' + upg.max : ''}</span></div>
+                            <div class="text-[10px] text-gray-500">${upg.desc}</div>
+                        </div>
+                        <button onclick="buyUpgrade('${upg.id}')" ${canBuy ? '' : 'disabled'}
+                            class="px-3 py-2 rounded-lg text-xs font-mono font-bold border transition-colors ${maxed ? 'border-gray-700 text-gray-500' : canBuy ? on : 'border-gray-800 text-gray-600 cursor-not-allowed'}">
+                            ${maxed ? 'MAX' : price}
+                        </button>
+                    </div>`;
+            };
+            container.innerHTML =
+                sectionTitle('Credit Upgrades') +
+                `<div class="space-y-3 mb-6">${UPGRADES.filter(u => u.currency === 'credits').map(card).join('')}</div>` +
+                sectionTitle('Token Upgrades', `<div class="text-[10px] text-gray-600">Earn tokens in the Miner</div>`) +
+                `<div class="space-y-3 pb-8">${UPGRADES.filter(u => u.currency === 'tokens').map(card).join('')}</div>`;
+        }
+
+        function buyUpgrade(id) {
+            const upg = UPGRADES.find(u => u.id === id);
+            const lvl = upgradeLevel(id);
+            if (upg.max !== undefined && lvl >= upg.max) return;
+            const cost = upgradeCost(upg);
+            const key = upg.currency === 'tokens' ? 'tokens' : 'credits';
+            if (state[key] < cost) return;
+            state[key] -= cost;
+            state.upgrades[id] = lvl + 1;
+            recalcStats();
+            saveGame();
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        // ---- LOOT TAB (plain items) ----
+        function renderInventoryTab(container) {
+            [...selected].forEach(id => { if (!state.loot.some(s => s.id === id)) selected.delete(id); });
+
+            const chips = RARITIES.map(r => {
+                const on = !!state.settings.autoSell[r.id];
+                const style = on ? `border-color:${r.color};color:${r.color};background:${r.color}22` : 'border-color:#374151;color:#6b7280';
+                return `<button onclick="toggleAutoSell('${r.id}')" class="px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide border-2 transition-colors" style="${style}">${r.name}</button>`;
+            }).join('');
+
+            let html = sectionTitle('Auto-sell') + `
+                <div class="flex flex-wrap gap-1.5 mb-2">${chips}</div>
+                <div class="text-[10px] text-gray-600 mb-6 px-1">Lit-up rarities sell the moment you pull them, knives included.</div>`;
+
+            const totalCount = state.loot.reduce((a, s) => a + s.count, 0);
+            const totalValue = state.loot.reduce((a, s) => a + sellPrice(ITEMS[s.id]) * s.count, 0);
+            html += sectionTitle(`Bag <span class="text-gray-600 font-mono normal-case">${formatNumber(totalCount)} ${totalCount === 1 ? 'item' : 'items'}</span>`,
+                                 `<div class="text-xs font-mono text-yellow-400">$${formatNumber(totalValue)}</div>`);
+
+            if (state.loot.length === 0) {
+                html += `
+                    <div class="p-6 rounded-xl border-2 border-dashed border-gray-800 bg-gray-900/30 flex flex-col items-center text-center gap-3">
+                        <i data-lucide="backpack" class="w-8 h-8 text-gray-700"></i>
+                        <div class="text-xs text-gray-500">Your bag is empty. Anything you pull that isn't on auto-sell lands here. Legendary+ goes to Gear.</div>
+                    </div>`;
+            }
+
+            [...RARITIES].reverse().forEach(r => {
+                const stacks = state.loot.filter(s => ITEMS[s.id].rarity === r.id).sort((a, b) => ITEMS[a.id].name.localeCompare(ITEMS[b.id].name));
+                if (!stacks.length) return;
+                const allSel = stacks.every(s => selected.has(s.id));
+                const cards = stacks.map(s => {
+                    const item = ITEMS[s.id];
+                    const sel = selected.has(s.id);
+                    return `
+                        <div onclick="toggleSelect('${s.id}')" class="relative p-2 rounded-lg border-2 cursor-pointer transition-all hover:brightness-125 flex items-center gap-2 ${sel ? 'scale-[0.97]' : ''}"
+                             style="border-color:${sel ? r.color : '#1f2937'};background:linear-gradient(135deg, ${r.color}${sel ? '33' : '14'}, #0e1019)${sel ? `;box-shadow:0 0 12px ${r.color}44` : ''}">
+                            ${sel ? `<div class="absolute top-1 right-1 w-4 h-4 rounded-full flex items-center justify-center" style="background:${r.color}"><i data-lucide="check" class="w-3 h-3 text-black"></i></div>` : ''}
+                            <div class="shrink-0">${itemIcon(item, 32)}</div>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-[11px] font-bold text-white truncate pr-4">${item.name}</div>
+                                <div class="flex justify-between mt-0.5 text-[10px] font-mono">
+                                    <span class="text-gray-400">x${formatNumber(s.count)}</span>
+                                    <span class="text-yellow-400">$${formatNumber(sellPrice(item) * s.count)}</span>
+                                </div>
+                            </div>
+                        </div>`;
+                }).join('');
+                html += `
+                    <div class="mb-5">
+                        <div class="flex items-center justify-between mb-2 px-1">
+                            <div class="text-[10px] font-bold uppercase tracking-widest" style="color:${r.color}">${r.name}</div>
+                            <button onclick="toggleSelectRarity('${r.id}')" class="text-[10px] font-bold uppercase tracking-wide text-gray-500 hover:text-white">${allSel ? 'Deselect' : 'Select all'}</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">${cards}</div>
+                    </div>`;
+            });
+
+            if (selected.size) {
+                const picked = state.loot.filter(s => selected.has(s.id));
+                const count = picked.reduce((a, s) => a + s.count, 0);
+                const value = picked.reduce((a, s) => a + sellPrice(ITEMS[s.id]) * s.count, 0);
+                html += `
+                    <div class="sticky bottom-0 -mx-4 -mb-4 p-3 bg-[#141621] border-t border-gray-800 flex items-center gap-2">
+                        <button onclick="clearSelection()" class="px-3 py-3 rounded-lg text-xs font-bold text-gray-400 border border-gray-700 hover:bg-gray-800 uppercase">Clear</button>
+                        <button onclick="sellSelected()" class="flex-1 py-3 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-black text-xs font-black uppercase tracking-widest">
+                            Sell ${formatNumber(count)} for $${formatNumber(value)}
+                        </button>
+                    </div>`;
+            } else {
+                html += '<div class="h-4"></div>';
+            }
+            container.innerHTML = html;
+        }
+
+        function toggleAutoSell(rarityId) {
+            state.settings.autoSell[rarityId] = !state.settings.autoSell[rarityId];
+            saveGame();
+            rerenderSidebar();
+        }
+
+        function toggleSelect(id) {
+            if (selected.has(id)) selected.delete(id); else selected.add(id);
+            rerenderSidebar();
+        }
+
+        function toggleSelectRarity(rarityId) {
+            const stacks = state.loot.filter(s => ITEMS[s.id].rarity === rarityId);
+            const allSel = stacks.every(s => selected.has(s.id));
+            stacks.forEach(s => allSel ? selected.delete(s.id) : selected.add(s.id));
+            rerenderSidebar();
+        }
+
+        function clearSelection() {
+            selected.clear();
+            rerenderSidebar();
+        }
+
+        function sellSelected() {
+            let total = 0;
+            state.loot = state.loot.filter(s => {
+                if (!selected.has(s.id)) return true;
+                total += sellPrice(ITEMS[s.id]) * s.count;
+                return false;
+            });
+            selected.clear();
+            state.credits += total;
+            state.stats.earned += total;
+            saveGame();
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        // ---- GEAR TAB (Legendary+ items with perks) ----
+        function perkLines(gear, compact) {
+            return gear.perks.map(p => {
+                const info = PERKS[p.stat];
+                const maxed = p.q >= 1;
+                const pct = Math.round(p.q * 100);
+                const barColor = maxed ? '#facc15' : p.q >= 0.75 ? '#4ade80' : p.q >= 0.4 ? '#60a5fa' : '#6b7280';
+                return `
+                    <div class="${compact ? 'text-[9px]' : 'text-[10px]'}">
+                        <div class="flex justify-between gap-2">
+                            <span class="text-gray-300"><span class="font-bold text-white">${info.fmt(p.v)}</span> ${info.name}</span>
+                            ${maxed ? '<span class="px-1 rounded bg-yellow-400 text-black text-[8px] font-black">MAXED</span>' : `<span class="font-mono text-gray-500">${pct}%</span>`}
+                        </div>
+                        ${compact ? '' : `<div class="h-1 rounded-full bg-gray-900 mt-0.5 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${barColor}"></div></div>`}
+                    </div>`;
+            }).join('');
+        }
+
+        function renderGearTab(container) {
+            const slots = SLOTS.map(slot => {
+                const gear = state.gear.find(g => g.uid === state.equipped[slot.id]);
+                if (!gear) {
+                    return `
+                        <div class="rounded-xl border-2 border-dashed border-gray-800 bg-gray-900/30 p-2 flex flex-col items-center justify-center text-center h-[132px]">
+                            <i data-lucide="${slot.icon}" class="w-6 h-6 text-gray-700 mb-1"></i>
+                            <div class="text-[10px] font-bold uppercase text-gray-600">No ${slot.name}</div>
+                        </div>`;
+                }
+                const item = ITEMS[gear.id];
+                const r = RARITY[item.rarity];
+                return `
+                    <div onclick="unequip('${slot.id}')" title="Click to unequip" class="rounded-xl border-2 p-2 cursor-pointer hover:brightness-125 h-[132px] flex flex-col"
+                         style="border-color:${r.color};background:linear-gradient(160deg, ${r.color}22, #0e1019)">
+                        <div class="flex items-center gap-2">
+                            ${itemIcon(item, 40)}
+                            <div class="min-w-0">
+                                <div class="text-[9px] font-bold uppercase" style="color:${r.color}">${slot.name}</div>
+                                <div class="text-[11px] font-bold text-white leading-tight line-clamp-2">${item.name}</div>
+                            </div>
+                        </div>
+                        <div class="mt-auto space-y-0.5">${perkLines(gear, true)}</div>
+                    </div>`;
+            }).join('');
+
+            const b = stats.bonus;
+            const summary = `
+                <div class="grid grid-cols-4 gap-1 text-center mt-3 mb-6">
+                    ${[['Damage', '+' + +b.dmg.toFixed(1) + '%'], ['Luck', '+' + b.luck.toFixed(2)], ['Crit', +stats.crit.toFixed(1) + '%'], ['Sell', '+' + +b.sell.toFixed(1) + '%']]
+                        .map(([k, v]) => `<div class="rounded-lg bg-gray-900/60 border border-gray-800 py-1.5"><div class="text-[9px] uppercase text-gray-500 font-bold">${k}</div><div class="text-xs font-mono text-white">${v}</div></div>`).join('')}
+                </div>`;
+
+            const equippedUids = new Set(Object.values(state.equipped));
+            const list = [...state.gear].sort((x, y) =>
+                RARITY[ITEMS[y.id].rarity].rank - RARITY[ITEMS[x.id].rarity].rank || avgQuality(y) - avgQuality(x));
+
+            const cards = list.map(gear => {
+                const item = ITEMS[gear.id];
+                const r = RARITY[item.rarity];
+                const equipped = equippedUids.has(gear.uid);
+                const price = sellPrice(item, gear);
+                const sure = confirmSellUid === gear.uid;
+                return `
+                    <div class="rounded-xl border-2 p-3 flex gap-3" style="border-color:${equipped ? r.color : '#1f2937'};background:linear-gradient(135deg, ${r.color}14, #0e1019)">
+                        <div class="shrink-0 flex items-center">${itemIcon(item, 56)}</div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex justify-between items-start gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-[9px] font-bold uppercase tracking-widest" style="color:${r.color}">${r.name} ${SLOTS.find(s => s.id === item.slot).name}</div>
+                                    <div class="text-sm font-bold text-white truncate">${item.name}</div>
+                                </div>
+                                <div class="flex flex-col items-end gap-1 shrink-0">
+                                    ${equipped ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded" style="background:${r.color};color:#000">Equipped</span>` : ''}
+                                    ${gear.keep ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-purple-500 text-white">Keep</span>` : ''}
+                                    ${gear.bound ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded border border-purple-500 text-purple-300" title="Survived a rebirth. Sells for $0.">Bound</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="space-y-1 mt-1.5">${perkLines(gear, false)}</div>
+                            <div class="flex gap-2 mt-2">
+                                ${equipped
+                                    ? `<button onclick="unequip('${item.slot}')" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border border-gray-700 text-gray-400 hover:bg-gray-800">Unequip</button>`
+                                    : `<button onclick="equipGear(${gear.uid})" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border border-blue-600 text-blue-400 bg-blue-900/20 hover:bg-blue-900/40">Equip</button>
+                                       <button onclick="sellGear(${gear.uid})" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border ${sure ? 'border-red-500 text-white bg-red-600 hover:bg-red-500' : 'border-yellow-700 text-yellow-400 bg-yellow-900/10 hover:bg-yellow-900/30'}">${sure ? 'Sure? $' + formatNumber(price) : 'Sell $' + formatNumber(price)}</button>`}
+                                <button onclick="toggleKeep(${gear.uid})" title="${gear.keep ? 'Stop keeping' : 'Keep through rebirth (sells for $0)'}"
+                                    class="px-2 py-1.5 rounded-md border ${gear.keep ? 'border-purple-500 bg-purple-600 text-white' : 'border-gray-700 text-gray-500 hover:text-purple-300 hover:border-purple-600'}">
+                                    <i data-lucide="${gear.keep ? 'lock' : 'lock-open'}" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+
+            container.innerHTML =
+                sectionTitle('Equipped') + `<div class="grid grid-cols-2 gap-2">${slots}</div>` + summary +
+                sectionTitle(`Your Gear <span class="text-gray-600 font-mono normal-case">${state.gear.length}</span>`,
+                             `<div class="text-[10px] font-bold uppercase text-purple-300 flex items-center gap-1"><i data-lucide="lock" class="w-3 h-3"></i> Keep ${keptCount()}/${keepSlots()}</div>`) +
+                `<div class="text-[10px] text-gray-600 -mt-2 mb-3 px-1">Locked gear survives rebirth but sells for $0.</div>` +
+                (list.length ? `<div class="space-y-2 pb-8">${cards}</div>` : `
+                    <div class="p-6 rounded-xl border-2 border-dashed border-gray-800 bg-gray-900/30 flex flex-col items-center text-center gap-3">
+                        <i data-lucide="swords" class="w-8 h-8 text-gray-700"></i>
+                        <div class="text-xs text-gray-500">Legendary and better pulls show up here with random perks. Street Case is the first crate with a Legendary chance.</div>
+                    </div>`);
+        }
+
+        function equipGear(uid) {
+            const gear = state.gear.find(g => g.uid === uid);
+            if (!gear) return;
+            state.equipped[ITEMS[gear.id].slot] = uid;
+            recalcStats();
+            saveGame();
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        function unequip(slot) {
+            state.equipped[slot] = null;
+            recalcStats();
+            saveGame();
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        function toggleKeep(uid) {
+            const gear = state.gear.find(g => g.uid === uid);
+            if (!gear) return;
+            if (!gear.keep && keptCount() >= keepSlots()) {
+                const n = keepSlots();
+                alert(`All ${n} keep slot${n === 1 ? ' is' : 's are'} used. Unlock something first. You get more keep slots each rebirth.`);
+                return;
+            }
+            gear.keep = !gear.keep;
+            confirmSellUid = null;
+            saveGame();
+            rerenderSidebar();
+        }
+
+        // Selling gear takes two clicks so a great roll isn't lost by accident.
+        function sellGear(uid) {
+            if (Object.values(state.equipped).includes(uid)) return;
+            if (confirmSellUid !== uid) {
+                confirmSellUid = uid;
+                rerenderSidebar();
+                setTimeout(() => { if (confirmSellUid === uid) { confirmSellUid = null; if (state.activeTab === 'gear') rerenderSidebar(); } }, 3000);
+                return;
+            }
+            const gear = state.gear.find(g => g.uid === uid);
+            if (!gear) return;
+            const price = sellPrice(ITEMS[gear.id], gear);
+            state.gear = state.gear.filter(g => g.uid !== uid);
+            state.credits += price;
+            state.stats.earned += price;
+            confirmSellUid = null;
+            saveGame();
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        // ---- MINER TAB ----
+        const miner = { active: false, target: '', timer: 100, combo: 0, status: 'IDLE', lastCombo: 0, interval: null };
+        const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+
+        function minerReward() { return (MINER_BASE + miner.combo * MINER_COMBO_BONUS) * (1 + 0.2 * permLevel('miner')); }
+
+        function renderMinerTab(container) {
+            let body;
+            if (miner.active) {
+                body = `
+                    <div class="text-gray-500 mb-2 text-[10px] uppercase tracking-widest">Target Key</div>
+                    <div class="w-24 h-24 flex items-center justify-center bg-gray-900 rounded-xl border-2 border-green-500/50 text-5xl font-bold text-white mb-6 shadow-[0_0_20px_rgba(34,197,94,0.3)] relative overflow-hidden">
+                        <div class="absolute inset-0 scanline-bar pointer-events-none"></div>
+                        <span id="miner-target">${miner.target.toUpperCase()}</span>
+                    </div>
+                    <div class="w-full bg-gray-900 h-2 rounded-full overflow-hidden border border-gray-800">
+                        <div id="miner-bar" class="h-full bg-green-500 shadow-[0_0_10px_#22c55e]" style="width:${miner.timer}%"></div>
+                    </div>
+                    <div class="mt-4 text-[10px] text-center text-gray-400">Type the letter before the bar runs out</div>`;
+            } else {
+                const fail = miner.status === 'FAIL'
+                    ? `<div class="text-red-500 font-bold mb-2 flex items-center gap-2"><i data-lucide="x" class="w-4 h-4"></i> SEQUENCE FAILED</div>
+                       <div class="text-gray-500 mb-6 text-[10px]">Combo reached: ${miner.lastCombo}</div>`
+                    : '';
+                body = `${fail}
+                    <button onclick="startMiner()" class="px-8 py-3 bg-green-900/20 text-green-400 border border-green-800 hover:bg-green-900/40 hover:border-green-600 rounded-lg transition-all uppercase tracking-widest font-bold">Initialize</button>
+                    <div class="mt-3 text-[10px] text-gray-600">or press Enter</div>`;
+            }
+            container.innerHTML = `
+                <div class="bg-black border-2 border-gray-800 rounded-xl p-6 font-mono text-xs text-green-500 h-full min-h-[420px] flex flex-col relative overflow-hidden">
+                    <div class="absolute inset-0 cyber-grid opacity-20 pointer-events-none"></div>
+                    <div class="mb-6 opacity-80 leading-relaxed relative z-10">
+                        <div class="text-green-400 font-bold mb-2">SYSTEM UPLINK ESTABLISHED</div>
+                        <div>&gt; PROTOCOL: SEQUENCE_MATCH</div>
+                        <div id="miner-combo" class="${miner.combo > 0 ? 'text-yellow-400' : ''}">&gt; COMBO: ${miner.combo}x</div>
+                        <div id="miner-reward">&gt; REWARD: ${minerReward().toFixed(2)} TOKENS</div>
+                        <div>&gt; BEST COMBO: ${state.stats.bestCombo}x</div>
+                        <div class="mt-2 text-gray-500">&gt; STATUS: ${miner.active ? '<span class="text-green-500 animate-pulse">ACTIVE</span>' : 'STANDBY'}</div>
+                    </div>
+                    <div class="flex-1 flex flex-col items-center justify-center relative z-10">${body}</div>
+                </div>`;
+        }
+
+        function newMinerTarget() {
+            let t;
+            do { t = pick(LETTERS); } while (t === miner.target);
+            miner.target = t;
+            miner.timer = 100;
+        }
+
+        function startMiner() {
+            if (miner.active) return;
+            miner.active = true;
+            miner.status = 'ACTIVE';
+            miner.combo = 0;
+            miner.target = '';
+            newMinerTarget();
+            rerenderSidebar();
+            clearInterval(miner.interval);
+            miner.interval = setInterval(() => {
+                miner.timer -= MINER_DRAIN;
+                if (miner.timer <= 0) return stopMiner('FAIL');
+                const bar = document.getElementById('miner-bar');
+                if (bar) bar.style.width = miner.timer + '%';
+            }, 30);
+        }
+
+        function stopMiner(status) {
+            clearInterval(miner.interval);
+            miner.active = false;
+            miner.status = status;
+            miner.lastCombo = miner.combo;
+            miner.combo = 0;
+            saveGame();
+            if (state.activeTab === 'miner') rerenderSidebar();
+        }
+
+        function minerKey(key) {
+            if (key === miner.target) {
+                state.tokens += minerReward();
+                miner.combo++;
+                if (miner.combo > state.stats.bestCombo) state.stats.bestCombo = miner.combo;
+                newMinerTarget();
+                updateHUD();
+                document.getElementById('miner-target').innerText = miner.target.toUpperCase();
+                document.getElementById('miner-bar').style.width = '100%';
+                const combo = document.getElementById('miner-combo');
+                combo.innerHTML = `&gt; COMBO: ${miner.combo}x`;
+                combo.className = 'text-yellow-400';
+                document.getElementById('miner-reward').innerHTML = `&gt; REWARD: ${minerReward().toFixed(2)} TOKENS`;
+            } else {
+                stopMiner('FAIL');
+            }
+        }
+
+        // ---- REBIRTH TAB ----
+        function permCost(perm) { return Math.ceil(perm.baseCost * Math.pow(perm.costMult, permLevel(perm.id))); }
+
+        function permDesc(perm) {
+            if (perm.id !== 'start') return perm.desc;
+            const lvl = permLevel('start');
+            const next = lvl < perm.max ? ` (next: $${formatNumber(headStart(lvl + 1))})` : '';
+            return `Start each run with $${formatNumber(headStart(lvl))}${next}`;
+        }
+
+        function renderRebirthTab(container) {
+            const cost = rebirthCost();
+            const pct = Math.min(100, state.credits / cost * 100);
+            const ready = state.credits >= cost;
+            const kept = state.gear.filter(g => g.keep);
+
+            const keptList = kept.length
+                ? kept.map(g => {
+                    const it = ITEMS[g.id];
+                    return `<div class="flex items-center gap-2 text-[11px]">${itemIcon(it, 22, false)}<span style="color:${RARITY[it.rarity].color}">${it.name}</span></div>`;
+                  }).join('')
+                : `<div class="text-[10px] text-gray-600">Nothing locked. Lock gear in the Gear tab to keep it.</div>`;
+
+            const perms = PERM_UPGRADES.map(perm => {
+                const lvl = permLevel(perm.id);
+                const maxed = perm.max !== undefined && lvl >= perm.max;
+                const pc = permCost(perm);
+                const canBuy = !maxed && state.rp >= pc;
+                return `
+                    <div class="p-3 rounded-xl border-2 border-gray-800 bg-gray-900/50 flex items-center gap-3">
+                        <div class="p-2 rounded-lg bg-purple-900/30"><i data-lucide="${perm.icon}" class="w-4 h-4 text-purple-300"></i></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="font-bold text-sm text-white">${perm.name} <span class="text-[10px] font-mono text-gray-500">LV ${lvl}${perm.max !== undefined ? '/' + perm.max : ''}</span></div>
+                            <div class="text-[10px] text-gray-500">${permDesc(perm)}</div>
+                        </div>
+                        <button onclick="buyPerm('${perm.id}')" ${canBuy ? '' : 'disabled'}
+                            class="px-3 py-2 rounded-lg text-xs font-mono font-bold border transition-colors ${maxed ? 'border-gray-700 text-gray-500' : canBuy ? 'border-purple-500 text-purple-300 bg-purple-900/30 hover:bg-purple-900/50' : 'border-gray-800 text-gray-600 cursor-not-allowed'}">
+                            ${maxed ? 'MAX' : pc + ' RP'}
+                        </button>
+                    </div>`;
+            }).join('');
+
+            container.innerHTML = `
+                <div class="rounded-xl border-2 border-purple-800 bg-gradient-to-br from-purple-900/40 to-[#0e1019] p-4 mb-4">
+                    <div class="flex justify-between items-start mb-3">
+                        <div>
+                            <div class="text-[10px] font-bold uppercase tracking-widest text-purple-400">Rebirth #${state.rebirths + 1}</div>
+                            <div class="text-lg font-black font-orbitron text-white">+${rebirthReward()} RP</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[10px] font-bold uppercase tracking-widest text-gray-500">You have</div>
+                            <div class="text-lg font-black font-orbitron text-purple-300">${state.rp} RP</div>
+                        </div>
+                    </div>
+                    <div class="flex justify-between text-[10px] font-mono text-gray-400 mb-1">
+                        <span>$${formatNumber(state.credits)}</span><span>$${formatNumber(cost)}</span>
+                    </div>
+                    <div class="h-2 rounded-full bg-gray-900 overflow-hidden mb-3">
+                        <div class="h-full bg-gradient-to-r from-purple-600 to-fuchsia-400" style="width:${pct}%"></div>
+                    </div>
+                    <button onclick="doRebirth()" ${ready ? '' : 'disabled'}
+                        class="w-full py-3 rounded-lg font-black uppercase tracking-[0.2em] text-xs font-orbitron ${ready ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.4)]' : 'bg-gray-800 text-gray-600 cursor-not-allowed'}">
+                        ${ready ? 'Rebirth' : 'Need $' + formatNumber(cost)}
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 mb-6 text-[10px]">
+                    <div class="rounded-lg border border-gray-800 bg-gray-900/40 p-2">
+                        <div class="font-bold uppercase text-red-400 mb-1">Resets</div>
+                        <div class="text-gray-400 leading-relaxed">Credits, tokens, shop upgrades${permLevel('memory') ? ' (token ones kept)' : ''}, loot bag, unlocked gear</div>
+                    </div>
+                    <div class="rounded-lg border border-gray-800 bg-gray-900/40 p-2">
+                        <div class="font-bold uppercase text-green-400 mb-1">Keeps</div>
+                        <div class="text-gray-400 leading-relaxed">RP, rebirth upgrades, locked gear, settings, stats</div>
+                    </div>
+                </div>
+
+                ${sectionTitle('Locked Gear', `<div class="text-[10px] font-bold uppercase text-purple-300">${kept.length}/${keepSlots()} slots</div>`)}
+                <div class="space-y-1.5 mb-6 px-1">${keptList}</div>
+
+                ${sectionTitle('Rebirth Upgrades')}
+                <div class="space-y-3 pb-8">${perms}</div>`;
+        }
+
+        function buyPerm(id) {
+            const perm = PERM_UPGRADES.find(p => p.id === id);
+            const lvl = permLevel(id);
+            if (perm.max !== undefined && lvl >= perm.max) return;
+            const cost = permCost(perm);
+            if (state.rp < cost) return;
+            state.rp -= cost;
+            state.perms[id] = lvl + 1;
+            recalcStats();
+            saveGame();
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        function doRebirth() {
+            if (spinning || state.credits < rebirthCost()) return;
+            const kept = state.gear.filter(g => g.keep);
+            const reward = rebirthReward();
+            const msg = `Rebirth #${state.rebirths + 1} for +${reward} RP?\n\n` +
+                        `You lose your credits, tokens, shop upgrades, loot bag and any gear that isn't locked.\n` +
+                        `Locked gear kept: ${kept.length ? kept.map(g => ITEMS[g.id].name).join(', ') : 'none'}`;
+            if (!confirm(msg)) return;
+            if (miner.active) stopMiner('IDLE');
+
+            const fresh = defaultState();
+            const next = {
+                ...fresh,
+                rebirths: state.rebirths + 1,
+                rp: state.rp + reward,
+                perms: state.perms,
+                stats: { ...state.stats, rebirths: (state.stats.rebirths || 0) + 1 },
+                settings: state.settings,
+                study: state.study,          // decks + study mode survive rebirth
+                nextUid: state.nextUid,
+                activeTab: 'rebirth',
+                // Kept gear stays locked and is now bound: it sells for $0 forever.
+                gear: kept.map(g => ({ ...g, bound: true }))
+            };
+            if (permLevel('memory')) {
+                next.upgrades.multi = upgradeLevel('multi');
+                next.upgrades.speed = upgradeLevel('speed');
+            }
+            Object.entries(state.equipped).forEach(([slot, uid]) => {
+                if (kept.some(g => g.uid === uid)) next.equipped[slot] = uid;
+            });
+            state = next;
+            state.credits = headStart();
+            selected.clear();
+            saveGame();
+            refreshAll();
+            flashScreen('flash-white');
+        }
+
+        // =====================================================================
+        //  STUDY MODE  (decks use the same format as Dungeon Legends:
+        //  { q: question, o: [4 options], a: index of the right one })
+        // =====================================================================
+        const STUDY_OFF_WARNING = 'If turned off, do not play during school, as you will get in trouble. ' +
+                                  'Please use this as a study game unless you play at home.';
+        const STUDY_LOCK_MS = 800;      // answers can't be clicked this soon (stops crate spam-clicks)
+        const MAX_DECKS = 30;
+        const MAX_CARDS = 500;
+
+        const DEFAULT_DECK = [
+            { q: 'What is 7 x 8?', o: ['54', '56', '48', '64'], a: 1 },
+            { q: 'Capital of France?', o: ['Madrid', 'Rome', 'Paris', 'Berlin'], a: 2 },
+            { q: 'Which planet is the Red Planet?', o: ['Venus', 'Mars', 'Jupiter', 'Mercury'], a: 1 },
+            { q: 'H2O is the formula for?', o: ['Salt', 'Oxygen', 'Water', 'Hydrogen'], a: 2 },
+            { q: 'How many continents are there?', o: ['5', '6', '7', '8'], a: 2 },
+            { q: 'What is 12 / 4?', o: ['2', '3', '4', '6'], a: 1 },
+            { q: 'Who wrote Romeo and Juliet?', o: ['Dickens', 'Shakespeare', 'Twain', 'Poe'], a: 1 },
+            { q: 'Largest ocean on Earth?', o: ['Atlantic', 'Indian', 'Arctic', 'Pacific'], a: 3 },
+            { q: 'What gas do plants take in?', o: ['Oxygen', 'Carbon dioxide', 'Nitrogen', 'Helium'], a: 1 },
+            { q: 'What is 9 squared?', o: ['18', '72', '81', '99'], a: 2 },
+            { q: 'What is the powerhouse of the cell?', o: ['Nucleus', 'Ribosome', 'Mitochondria', 'Membrane'], a: 2 },
+            { q: 'What is 15% of 200?', o: ['15', '20', '30', '45'], a: 2 },
+            { q: 'Which is a prime number?', o: ['21', '27', '29', '33'], a: 2 },
+            { q: 'Who was the first U.S. president?', o: ['Lincoln', 'Washington', 'Jefferson', 'Adams'], a: 1 },
+            { q: 'What is the boiling point of water in Celsius?', o: ['90', '100', '110', '212'], a: 1 },
+            { q: 'Solve: 3x = 21', o: ['x = 6', 'x = 7', 'x = 8', 'x = 18'], a: 1 }
+        ];
+
+        let answering = false;      // a question is on screen
+        let studyPick = null;       // keyboard 1-4 handler while answering
+        let studyBag = [];          // shuffled question order, so repeats are rare
+        let importMode = 'quizlet';
+
+        function validQ(x) {
+            return x && typeof x.q === 'string' && Array.isArray(x.o) && x.o.length === 4 &&
+                   x.o.every(o => typeof o === 'string') && Number.isInteger(x.a) && x.a >= 0 && x.a < 4;
+        }
+        function cleanQ(x) { return { q: x.q.slice(0, 300), o: x.o.map(o => o.slice(0, 200)), a: x.a }; }
+        function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function shuffle(arr) {
+            for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+            return arr;
+        }
+        function newDeckId() { return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+        // Make sure there is always at least one valid deck and an active one.
+        function ensureDecks() {
+            const st = state.study;
+            st.decks = (Array.isArray(st.decks) ? st.decks : [])
+                .filter(d => d && Array.isArray(d.cards))
+                .map(d => ({ id: d.id || newDeckId(), name: String(d.name || 'Deck').slice(0, 60), cards: d.cards.filter(validQ).map(cleanQ) }))
+                .filter(d => d.cards.length);
+            if (!st.decks.length) st.decks = [{ id: 'starter', name: 'Starter Deck', cards: DEFAULT_DECK.slice() }];
+            if (!st.decks.some(d => d.id === st.activeDeckId)) st.activeDeckId = st.decks[0].id;
+        }
+        function activeDeck() { return state.study.decks.find(d => d.id === state.study.activeDeckId) || state.study.decks[0]; }
+
+        function drawQuestion() {
+            const cards = activeDeck().cards;
+            if (!studyBag.length || studyBag.some(i => i >= cards.length)) studyBag = shuffle(cards.map((_, i) => i));
+            return cards[studyBag.pop()];
+        }
+
+        // Shows a question over the arena. Resolves true if answered right.
+        function askQuestion() {
+            return new Promise(resolve => {
+                const q = drawQuestion();
+                const modal = document.getElementById('study-modal');
+                const opts = document.getElementById('study-opts');
+                const feedback = document.getElementById('study-feedback');
+                document.getElementById('study-deck').innerText = 'Answer to open - ' + activeDeck().name;
+                document.getElementById('study-q').innerText = q.q;
+                feedback.innerHTML = '';
+
+                const order = shuffle([0, 1, 2, 3]);
+                opts.innerHTML = order.map((oi, i) => `
+                    <button data-oi="${oi}" disabled
+                        class="flex items-center gap-3 text-left px-4 py-3 rounded-xl border-2 border-gray-700 bg-gray-900/80 text-white font-bold transition-colors enabled:hover:border-emerald-500 enabled:hover:bg-emerald-900/30 disabled:cursor-default">
+                        <span class="shrink-0 w-6 h-6 rounded-md bg-gray-800 text-gray-400 text-xs font-mono flex items-center justify-center">${i + 1}</span>
+                        <span>${escapeHtml(q.o[oi])}</span>
+                    </button>`).join('');
+                modal.classList.remove('hidden');
+
+                const buttons = [...opts.children];
+                let done = false;
+                const choose = btn => {
+                    if (done || btn.disabled) return;
+                    done = true;
+                    studyPick = null;
+                    buttons.forEach(b => { b.disabled = true; });
+                    const correct = +btn.dataset.oi === q.a;
+                    state.study.answered++;
+                    if (correct) state.study.correct++;
+                    const right = buttons.find(b => +b.dataset.oi === q.a);
+                    right.style.borderColor = '#10b981';
+                    right.style.background = 'rgba(16,185,129,0.25)';
+                    if (!correct) {
+                        btn.style.borderColor = '#ef4444';
+                        btn.style.background = 'rgba(239,68,68,0.25)';
+                        feedback.innerHTML = `<span class="text-red-400">Wrong! The answer was "${escapeHtml(q.o[q.a])}". Crate resealed.</span>`;
+                    } else {
+                        feedback.innerHTML = '<span class="text-emerald-400">Correct! Opening...</span>';
+                    }
+                    setTimeout(() => { modal.classList.add('hidden'); resolve(correct); }, correct ? 700 : 2200);
+                };
+                buttons.forEach(b => { b.onclick = () => choose(b); });
+                studyPick = i => { if (buttons[i]) choose(buttons[i]); };
+                setTimeout(() => { if (!done) buttons.forEach(b => { b.disabled = false; }); }, STUDY_LOCK_MS);
+            });
+        }
+
+        // Quizlet export: one card per line, term and definition split by a tab
+        // (also accepts " - " or ":"). Wrong answers come from other definitions.
+        function parseQuizlet(raw) {
+            const pairs = raw.split(/\r?\n/).map(line => {
+                const sep = line.includes('\t') ? '\t' : line.includes(' - ') ? ' - ' : line.includes(':') ? ':' : null;
+                if (!sep) return null;
+                const at = line.indexOf(sep);
+                const term = line.slice(0, at).trim(), def = line.slice(at + sep.length).trim();
+                return term && def ? { term, def } : null;
+            }).filter(Boolean);
+            const defs = [...new Set(pairs.map(p => p.def))];
+            if (defs.length < 4) return { cards: [], pairs: pairs.length, error: 'Need at least 4 cards with different definitions to make multiple choice.' };
+            const cards = pairs.map(p => {
+                const wrong = shuffle(defs.filter(d => d !== p.def)).slice(0, 3);
+                const o = shuffle([p.def, ...wrong]);
+                return { q: p.term, o, a: o.indexOf(p.def) };
+            });
+            return { cards, pairs: pairs.length };
+        }
+
+        function parseJsonDeck(raw) {
+            try {
+                const arr = JSON.parse(raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim());
+                if (!Array.isArray(arr)) return { cards: [], error: 'That JSON is not a list of questions.' };
+                const cards = arr.filter(validQ);
+                return { cards, skipped: arr.length - cards.length };
+            } catch (e) {
+                return { cards: [], error: 'Could not read that JSON.' };
+            }
+        }
+
+        function renderStudyTab(container) {
+            const st = state.study;
+            const on = st.enabled;
+            const pct = st.answered ? Math.round(st.correct / st.answered * 100) : 0;
+            const decks = st.decks.map(d => {
+                const active = d.id === st.activeDeckId;
+                return `
+                    <div class="p-3 rounded-xl border-2 ${active ? 'border-emerald-600 bg-emerald-900/20' : 'border-gray-800 bg-gray-900/50'} flex items-center gap-2">
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm font-bold text-white truncate">${escapeHtml(d.name)}</div>
+                            <div class="text-[10px] text-gray-500">${d.cards.length} question${d.cards.length === 1 ? '' : 's'}</div>
+                        </div>
+                        ${active ? '<span class="text-[10px] font-bold uppercase text-emerald-400">Studying</span>'
+                                 : `<button onclick="useDeck('${d.id}')" class="px-2 py-1 rounded-md text-[10px] font-bold uppercase border border-emerald-700 text-emerald-400 hover:bg-emerald-900/30">Use</button>`}
+                        ${st.decks.length > 1 ? `<button onclick="deleteDeck('${d.id}')" title="Delete deck" class="p-1 rounded-md text-gray-600 hover:text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+                    </div>`;
+            }).join('');
+            const modeBtn = (m, label) => `<button onclick="setImportMode('${m}')" class="px-2 py-1 rounded-md text-[10px] font-bold uppercase border ${importMode === m ? 'border-emerald-500 text-emerald-300 bg-emerald-900/30' : 'border-gray-700 text-gray-500'}">${label}</button>`;
+
+            container.innerHTML = `
+                <div class="rounded-xl border-2 p-4 mb-4 ${on ? 'border-emerald-700 bg-emerald-900/20' : 'border-red-700 bg-red-900/20'}">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-bold text-white flex items-center gap-2"><i data-lucide="graduation-cap" class="w-4 h-4 ${on ? 'text-emerald-400' : 'text-red-400'}"></i> Study Mode</div>
+                            <div class="text-[10px] text-gray-400 mt-0.5">${on ? 'Every crate asks a question before it opens.' : 'Crates open without questions.'}</div>
+                        </div>
+                        <button onclick="toggleStudy()" aria-label="Toggle study mode" class="relative shrink-0 w-12 h-6 rounded-full transition-colors ${on ? 'bg-emerald-500' : 'bg-gray-700'}">
+                            <span class="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all" style="left:${on ? '26px' : '2px'}"></span>
+                        </button>
+                    </div>
+                    <div class="mt-3 text-[11px] leading-relaxed ${on ? 'text-gray-500' : 'font-bold text-red-300'}">${on ? 'Turning this off: ' : ''}${STUDY_OFF_WARNING}</div>
+                </div>
+                <div class="grid grid-cols-3 gap-1 text-center mb-6">
+                    ${[['Answered', formatNumber(st.answered)], ['Correct', formatNumber(st.correct)], ['Accuracy', pct + '%']]
+                        .map(([k, v]) => `<div class="rounded-lg bg-gray-900/60 border border-gray-800 py-1.5"><div class="text-[9px] uppercase text-gray-500 font-bold">${k}</div><div class="text-xs font-mono text-white">${v}</div></div>`).join('')}
+                </div>
+                ${sectionTitle('Your Decks')}
+                <div class="space-y-2 mb-6">${decks}</div>
+                ${sectionTitle('New Deck')}
+                <div class="space-y-2 pb-8">
+                    <div class="flex gap-1.5">${modeBtn('quizlet', 'Quizlet export')}${modeBtn('json', 'JSON')}</div>
+                    <div class="text-[10px] text-gray-500 leading-relaxed">${importMode === 'quizlet'
+                        ? 'In Quizlet: ... menu, Export, then copy. One card per line: term, then a Tab, then the definition. Needs 4+ cards.'
+                        : 'Paste a list like [{"q":"Question","o":["A","B","C","D"],"a":0}] where a is the right option (0-3). Same format as Dungeon Legends.'}</div>
+                    <input id="deck-name" maxlength="60" placeholder="Deck name (e.g. Bio Unit 3)" class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-800 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-emerald-600">
+                    <textarea id="deck-text" rows="6" placeholder="${importMode === 'quizlet' ? 'photosynthesis&#9;how plants make food&#10;mitochondria&#9;powerhouse of the cell' : '[{&quot;q&quot;:&quot;...&quot;,&quot;o&quot;:[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;,&quot;D&quot;],&quot;a&quot;:0}]'}"
+                        class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-800 text-xs font-mono text-white placeholder-gray-600 focus:outline-none focus:border-emerald-600 select-text"></textarea>
+                    <button onclick="createDeck()" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-widest">Create Deck</button>
+                    <div id="deck-msg" class="text-[11px] min-h-[1rem]"></div>
+                </div>`;
+        }
+
+        function toggleStudy() {
+            if (state.study.enabled) {
+                if (!confirm(STUDY_OFF_WARNING + '\n\nTurn study mode off?')) return;
+                state.study.enabled = false;
+            } else {
+                state.study.enabled = true;
+            }
+            saveGame();
+            rerenderSidebar();
+        }
+        function setImportMode(m) { importMode = m; rerenderSidebar(); }
+        function useDeck(id) { state.study.activeDeckId = id; studyBag = []; saveGame(); rerenderSidebar(); }
+        function deleteDeck(id) {
+            const d = state.study.decks.find(x => x.id === id);
+            if (!d || state.study.decks.length <= 1 || !confirm(`Delete the deck "${d.name}"?`)) return;
+            state.study.decks = state.study.decks.filter(x => x.id !== id);
+            ensureDecks();
+            studyBag = [];
+            saveGame();
+            rerenderSidebar();
+        }
+        function createDeck() {
+            const msg = document.getElementById('deck-msg');
+            const raw = document.getElementById('deck-text').value.trim();
+            const name = document.getElementById('deck-name').value.trim() || 'My Deck';
+            const fail = t => { msg.innerHTML = `<span class="text-red-400">${escapeHtml(t)}</span>`; };
+            if (!raw) return fail('Paste your questions first.');
+            if (state.study.decks.length >= MAX_DECKS) return fail(`You can have up to ${MAX_DECKS} decks. Delete one first.`);
+            const res = importMode === 'quizlet' ? parseQuizlet(raw) : parseJsonDeck(raw);
+            if (res.error) return fail(res.error);
+            if (!res.cards.length) return fail('No questions found. Check the format above.');
+            const deck = { id: newDeckId(), name: name.slice(0, 60), cards: res.cards.slice(0, MAX_CARDS).map(cleanQ) };
+            state.study.decks.push(deck);
+            state.study.activeDeckId = deck.id;
+            studyBag = [];
+            saveGame();
+            rerenderSidebar();
+            const m = document.getElementById('deck-msg');
+            if (m) m.innerHTML = `<span class="text-emerald-400">Made "${escapeHtml(deck.name)}" with ${deck.cards.length} questions. Now studying it.</span>`;
+        }
+
+        // ---- SETTINGS TAB ----
+        function renderSettingsTab(container) {
+            container.innerHTML = sectionTitle('Settings') + `
+                <div class="space-y-3">
+                    <div class="p-3 rounded-xl border-2 border-gray-800 bg-gray-900/50 text-xs text-gray-400 font-mono space-y-1">
+                        <div>Version ${VERSION}</div>
+                        <div>Crates opened: ${formatNumber(state.stats.opened)}</div>
+                        <div>Total earned: $${formatNumber(state.stats.earned)}</div>
+                        <div>Best miner combo: ${state.stats.bestCombo}x</div>
+                        <div>Rebirths: ${state.rebirths}</div>
+                        <div class="text-gray-600">${Online.mode === 'online' ? 'Progress saves to your account automatically.' : 'Progress saves automatically in this browser.'}</div>
+                    </div>
+                </div>
+
+                <div class="mt-6">${sectionTitle('Move Your Save')}</div>
+                <div class="space-y-2">
+                    <div class="text-[10px] text-gray-500 leading-relaxed px-1">
+                        Moving to the website? In the old download, open Cfg, press <b class="text-gray-300">Export</b> and copy the code.
+                        Then on the website, sign in, open Cfg and paste it under <b class="text-gray-300">Import</b>.
+                    </div>
+                    <button onclick="showExport()" class="w-full py-2.5 rounded-lg border border-blue-700 text-blue-300 bg-blue-900/20 hover:bg-blue-900/40 text-xs font-bold uppercase tracking-widest">Export Save Code</button>
+                    <div id="export-box" class="hidden space-y-2">
+                        <textarea id="export-code" readonly rows="3" class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-800 text-[10px] font-mono text-gray-300 select-text break-all"></textarea>
+                        <button onclick="copyExport()" id="copy-btn" class="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-widest">Copy Code</button>
+                    </div>
+                    <textarea id="import-code" rows="3" placeholder="Paste a save code (starts with VB1-)" class="w-full mt-2 px-3 py-2 rounded-lg bg-gray-950 border border-gray-800 text-[10px] font-mono text-white placeholder-gray-600 select-text focus:outline-none focus:border-blue-600"></textarea>
+                    <button onclick="importSave()" class="w-full py-2.5 rounded-lg border border-purple-700 text-purple-300 bg-purple-900/20 hover:bg-purple-900/40 text-xs font-bold uppercase tracking-widest">Import Save Code</button>
+                    <div id="import-msg" class="text-[11px] min-h-[1rem] px-1"></div>
+                </div>
+
+                <button onclick="resetSave()" class="w-full mt-6 mb-8 py-3 bg-red-900/20 border border-red-800 text-red-500 text-xs font-bold rounded-lg hover:bg-red-900/40 transition-colors uppercase tracking-widest">
+                    Reset Save
+                </button>`;
+        }
+
+        function showExport() {
+            saveGame();
+            document.getElementById('export-code').value = exportCode();
+            document.getElementById('export-box').classList.remove('hidden');
+        }
+
+        function copyExport() {
+            const box = document.getElementById('export-code');
+            const btn = document.getElementById('copy-btn');
+            const done = () => { btn.innerText = 'Copied!'; setTimeout(() => { btn.innerText = 'Copy Code'; }, 1500); };
+            box.select();
+            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(box.value).then(done, () => { document.execCommand('copy'); done(); });
+            else { document.execCommand('copy'); done(); }
+        }
+
+        function importSave() {
+            const msg = document.getElementById('import-msg');
+            const saved = decodeCode(document.getElementById('import-code').value);
+            if (!saved) { msg.innerHTML = '<span class="text-red-400">That isn\'t a valid save code. Copy the whole thing, starting with VB1-.</span>'; return; }
+            if (spinning || answering) { msg.innerHTML = '<span class="text-red-400">Wait for the crate to finish first.</span>'; return; }
+            if (!confirm(`Import this save? It has ${saved.rebirths || 0} rebirths and $${formatNumber(saved.credits || 0)}.\n\nThis REPLACES your current progress here.`)) return;
+            const tab = state.activeTab;
+            applySave(saved);
+            state.activeTab = tab;   // stay on this tab so the message shows
+            selected.clear();
+            saveGame();
+            Online.flush();
+            refreshAll();
+            const m = document.getElementById('import-msg');
+            if (m) m.innerHTML = '<span class="text-emerald-400">Save imported!</span>';
+        }
+
+        // =====================================================================
+        //  ONLINE  (website only: Google sign-in + cloud save via Supabase)
+        //  Paste the Supabase project's URL and publishable (anon) key here.
+        //  Both are safe to be public; the database rules only let each player
+        //  read and write their own save. Left empty, the game just plays offline.
+        //  The downloaded file (opened from your computer) is always offline.
+        // =====================================================================
+        const SUPABASE_URL = '';
+        const SUPABASE_KEY = '';
+        const SAVE_TABLE = 'vb_saves';
+        const SUPABASE_CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js';
+
+        function withTimeout(promise, ms) {
+            return Promise.race([Promise.resolve(promise), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), ms))]);
+        }
+        function loadScript(src) {
+            return new Promise((res, rej) => {
+                const s = document.createElement('script');
+                s.src = src; s.onload = res; s.onerror = rej;
+                document.head.appendChild(s);
+            });
+        }
+        // Our own copy first (school filters often block public CDNs), CDN as backup.
+        async function loadSupabaseLib() {
+            if (!window.supabase) { try { await withTimeout(loadScript('vendor/supabase.min.js'), 6000); } catch (e) { /* try the CDN */ } }
+            if (!window.supabase) await withTimeout(loadScript(SUPABASE_CDN), 8000);
+            if (!window.supabase) throw new Error('Supabase library missing');
+        }
+
+        const Online = {
+            sb: null, user: null, mode: 'local', dirty: false, lastSent: '', error: null,
+
+            available() { return /^https?:$/.test(location.protocol) && !!SUPABASE_URL && !!SUPABASE_KEY; },
+
+            async init() {
+                renderAccount();
+                if (!this.available()) return;
+                showGate(true);
+                gateNote('Connecting...');
+                try {
+                    await loadSupabaseLib();
+                    this.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                } catch (e) {
+                    return gateNote('Online is blocked on this network. Play Offline still works.');
+                }
+                try {
+                    const res = await withTimeout(this.sb.auth.getSession(), 6000);
+                    const session = res && res.data && res.data.session;
+                    if (session) {
+                        gateNote('Loading your save...');
+                        await withTimeout(this.enter(session.user), 12000);
+                    } else {
+                        gateNote('');
+                    }
+                } catch (e) {
+                    gateNote('Could not reach the server. Play Offline works, or try signing in again.');
+                }
+                setInterval(() => this.flush(), 20000);
+                document.addEventListener('visibilitychange', () => { if (document.hidden) this.flush(); });
+            },
+
+            async signIn() {
+                if (!this.sb) return gateNote('Online is not available right now.');
+                gateNote('Opening Google...');
+                const { error } = await this.sb.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: { redirectTo: location.origin + location.pathname }
+                });
+                if (error) gateNote('Sign-in failed: ' + error.message);
+            },
+
+            playOffline() {
+                this.mode = 'local';
+                showGate(false);
+                renderAccount();
+            },
+
+            // Signed in: load the account's cloud save. A brand-new account keeps
+            // whatever progress this device already has and uploads it.
+            async enter(user) {
+                this.user = user;
+                const { data, error } = await this.sb.from(SAVE_TABLE).select('data').eq('user_id', user.id).maybeSingle();
+                if (error) throw error;
+                if (data && data.data && 'credits' in data.data) applySave(data.data);
+                this.mode = 'online';
+                selected.clear();
+                saveGame();
+                await this.flush();
+                refreshAll();
+                showGate(false);
+                renderAccount();
+            },
+
+            queueSave() { if (this.mode === 'online') this.dirty = true; },
+
+            async flush() {
+                if (this.mode !== 'online' || !this.sb || !this.user) return;
+                const json = JSON.stringify(state);
+                if (json === this.lastSent) { this.dirty = false; return; }
+                try {
+                    const { error } = await this.sb.from(SAVE_TABLE).upsert({ user_id: this.user.id, data: state, updated_at: new Date().toISOString() });
+                    this.error = error ? error.message : null;
+                    if (!error) { this.lastSent = json; this.dirty = false; }
+                } catch (e) {
+                    this.error = e.message;
+                }
+                renderAccount();
+            },
+
+            async signOut() {
+                await this.flush();
+                try { await this.sb.auth.signOut(); } catch (e) { /* reload anyway */ }
+                location.reload();
+            },
+
+            name() {
+                const m = (this.user && this.user.user_metadata) || {};
+                return String(m.full_name || m.name || m.email || 'Player').trim().split(/\s+/)[0];
+            }
+        };
+
+        function showGate(show) { document.getElementById('gate').classList.toggle('hidden', !show); }
+        function gateNote(t) { document.getElementById('gate-note').innerText = t || ''; }
+
+        // Small account line in the header (website only)
+        function renderAccount() {
+            const el = document.getElementById('acct-bar');
+            if (!Online.available()) { el.classList.add('hidden'); return; }
+            el.classList.remove('hidden');
+            if (Online.mode === 'online') {
+                el.innerHTML = `<span class="${Online.error ? 'text-red-400' : 'text-emerald-400'}">${Online.error ? 'Cloud save failed' : 'Saved to cloud'}</span>
+                    <span class="text-gray-400">${escapeHtml(Online.name())}</span>
+                    <button onclick="Online.signOut()" class="text-gray-500 hover:text-white underline">Sign out</button>`;
+            } else {
+                el.innerHTML = `<span class="text-gray-500">Playing offline</span>
+                    <button onclick="showGate(true)" class="text-blue-400 hover:text-blue-300 underline">Sign in</button>`;
+            }
+        }
+
+        // =====================================================================
+        //  STARTUP
+        // =====================================================================
+        function refreshAll() {
+            ensureDecks();
+            recalcStats();
+            renderTabBar();
+            updateHUD();
+            rerenderSidebar();
+        }
+
+        function init() {
+            loadGame();
+            refreshAll();
+            document.getElementById('crate-container').addEventListener('mousedown', hitCrate);
+            document.addEventListener('keydown', e => {
+                if (answering && studyPick && /^[1-4]$/.test(e.key)) { studyPick(+e.key - 1); return; }
+                if (state.activeTab !== 'miner') return;
+                if (miner.active) {
+                    if (e.key.length === 1 && /[a-z]/i.test(e.key)) minerKey(e.key.toLowerCase());
+                } else if (e.key === 'Enter') {
+                    startMiner();
+                }
+            });
+            setInterval(saveGame, 5000);
+            window.addEventListener('beforeunload', saveGame);
+            Online.init();
+        }
+
+        init();
+    </script>
+</body>
+</html>
