@@ -68,5 +68,8 @@ create policy vb_lb_update on public.vb_leaderboard for update
 grant select on public.vb_leaderboard to anon, authenticated;
 grant insert, update on public.vb_leaderboard to authenticated;
 
+-- Make the API see the new table right away.
+notify pgrst, 'reload schema';
+
 -- To remove a cheater from the board (run in the SQL Editor):
 --   delete from public.vb_leaderboard where name = 'TheirName';
