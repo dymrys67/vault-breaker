@@ -146,6 +146,11 @@
                 <!-- Progress in player lingo: A1 R3 = ascension 1, rebirth 3 -->
                 <button onclick="switchTab('rebirth')" id="progress-badge" title="Ascension / Rebirth"
                     class="text-[11px] font-black font-orbitron tracking-wider px-2 py-0.5 rounded border border-orange-500/50 bg-orange-500/10 text-orange-300 hover:bg-orange-500/20">A0 R0</button>
+                <!-- Leaderboard (website only) -->
+                <button onclick="openBoard()" id="btn-board" title="Leaderboard"
+                    class="hidden items-center gap-1 text-[11px] font-black font-orbitron tracking-wider px-2 py-0.5 rounded border border-yellow-500/50 bg-yellow-500/10 text-yellow-300 hover:bg-yellow-500/20">
+                    <i data-lucide="trophy" class="w-3.5 h-3.5"></i> RANKS
+                </button>
             </div>
         </div>
 
@@ -285,6 +290,25 @@
         </div>
     </div>
 
+    <!-- LEADERBOARD MODAL (website only) -->
+    <div id="modal-board" class="fixed inset-0 bg-black/90 flex items-center justify-center z-[100] hidden p-4" onclick="if (event.target === this) toggleElement('modal-board', false)">
+        <div class="w-full max-w-md bg-[#0e1019] border border-gray-800 rounded-xl shadow-2xl relative flex flex-col max-h-[85vh]">
+            <div class="p-5 border-b border-gray-800">
+                <i data-lucide="x" class="absolute top-4 right-4 w-6 h-6 cursor-pointer text-gray-500 hover:text-white" onclick="toggleElement('modal-board', false)"></i>
+                <div class="flex items-center gap-2 text-xl font-black font-orbitron tracking-widest text-yellow-300">
+                    <i data-lucide="trophy" class="w-5 h-5"></i> LEADERBOARD
+                </div>
+                <div class="text-[11px] text-gray-500 mt-1">Ranked by Ascension, then Rebirth. Ties go to whoever got there first.</div>
+                <div id="board-me" class="text-xs text-gray-400 mt-3"></div>
+            </div>
+            <div id="board-list" class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-1"></div>
+            <div class="p-3 border-t border-gray-800 flex gap-2">
+                <button onclick="openBoard()" class="flex-1 py-2 rounded-lg border border-gray-700 text-gray-300 hover:bg-gray-800 text-xs font-bold uppercase tracking-widest">Refresh</button>
+                <button onclick="toggleElement('modal-board', false)" class="flex-1 py-2 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-black text-xs font-black uppercase tracking-widest">Close</button>
+            </div>
+        </div>
+    </div>
+
     <!-- UPDATE LOG MODAL -->
     <div id="modal-update-log" class="fixed inset-0 bg-black/95 flex items-center justify-center z-[100] hidden">
         <div class="w-full max-w-lg bg-[#0e1019] border border-gray-800 rounded-xl shadow-2xl p-6 relative">
@@ -303,6 +327,13 @@
                         <li>Ascending wipes rebirths, RP, rebirth upgrades and ALL locked gear for Shards.</li>
                         <li>Each ascension unlocks a new crate with the new Ascended rarity.</li>
                         <li>Shards buy permanent upgrades and an Heirloom slot: keep one item forever and upgrade it.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-yellow-700">
+                    <div class="font-bold text-yellow-300 mb-1"><i data-lucide="trophy" class="w-3 h-3 inline mr-1"></i> LEADERBOARD</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Sign in on the website and hit RANKS to see who's furthest.</li>
+                        <li>Ranked by Ascension, then Rebirth. Ties go to whoever got there first.</li>
                     </ul>
                 </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
@@ -2377,6 +2408,7 @@
             state.credits = headStart();
             selected.clear();
             saveGame();
+            Online.flush();   // update the leaderboard right away
             refreshAll();
             flashScreen('flash-white');
         }
@@ -2419,6 +2451,7 @@
             state = next;
             selected.clear();
             saveGame();
+            Online.flush();   // update the leaderboard right away
             refreshAll();
             flashScreen('flash-ascended');
         }
@@ -2868,6 +2901,7 @@
 
             async flush() {
                 if (this.mode !== 'online' || !this.sb || !this.user) return;
+                this.pushBoard();
                 const json = JSON.stringify(state);
                 if (json === this.lastSent) { this.dirty = false; return; }
                 try {
@@ -2889,8 +2923,83 @@
             name() {
                 const m = (this.user && this.user.user_metadata) || {};
                 return String(m.full_name || m.name || m.email || 'Player').trim().split(/\s+/)[0];
+            },
+
+            // Leaderboard name: first name + last initial ("Jamie T."), so friends can tell each other apart.
+            boardName() {
+                const m = (this.user && this.user.user_metadata) || {};
+                const parts = String(m.full_name || m.name || 'Player').trim().split(/\s+/);
+                const first = parts[0].slice(0, 18) || 'Player';
+                return parts.length > 1 ? `${first} ${parts[parts.length - 1][0].toUpperCase()}.` : first;
+            },
+
+            // Update our leaderboard row when our A#R# changes. The database itself
+            // stamps WHEN we reached it (that's the tiebreak), so the time can't be faked.
+            async pushBoard() {
+                if (this.mode !== 'online' || !this.sb || !this.user) return;
+                const row = { user_id: this.user.id, name: this.boardName(), ascensions: state.ascensions || 0, rebirths: Math.min(MAX_REBIRTHS, state.rebirths) };
+                const key = `${row.name}|${row.ascensions}|${row.rebirths}`;
+                if (key === this.lastBoard) return;
+                try {
+                    const { error } = await this.sb.from(BOARD_TABLE).upsert(row);
+                    if (!error) this.lastBoard = key;
+                    else console.warn('Leaderboard update failed:', error.message);
+                } catch (e) {
+                    console.warn('Leaderboard update failed:', e.message);
+                }
+            },
+
+            async fetchBoard() {
+                const { data, error } = await withTimeout(
+                    this.sb.from(BOARD_TABLE).select('user_id,name,ascensions,rebirths,reached_at')
+                        .order('ascensions', { ascending: false })
+                        .order('rebirths', { ascending: false })
+                        .order('reached_at', { ascending: true })
+                        .limit(BOARD_SIZE), 8000);
+                if (error) throw error;
+                return data || [];
             }
         };
+
+        // =====================================================================
+        //  LEADERBOARD  (website only)
+        // =====================================================================
+        const BOARD_TABLE = 'vb_leaderboard';
+        const BOARD_SIZE = 100;
+
+        async function openBoard() {
+            toggleElement('modal-board', true);
+            const list = document.getElementById('board-list');
+            const me = document.getElementById('board-me');
+            me.innerHTML = Online.mode === 'online'
+                ? `You: <b class="text-orange-300">${progressLabel()}</b> as <b class="text-white">${escapeHtml(Online.boardName())}</b>`
+                : `<span class="text-gray-500">Sign in to get on the board.</span>`;
+            if (!Online.sb) { list.innerHTML = boardNote('The leaderboard needs the website version with sign-in.'); return; }
+            list.innerHTML = boardNote('Loading...');
+            try {
+                if (Online.mode === 'online') await Online.pushBoard();
+                const rows = await Online.fetchBoard();
+                if (!rows.length) { list.innerHTML = boardNote('Nobody on the board yet. Be the first!'); return; }
+                const medal = ['#facc15', '#d1d5db', '#d97706'];
+                list.innerHTML = rows.map((r, i) => {
+                    const mine = Online.user && r.user_id === Online.user.id;
+                    const when = new Date(r.reached_at);
+                    return `
+                        <div class="flex items-center gap-3 px-3 py-2 rounded-lg ${mine ? 'bg-orange-500/15 border border-orange-500/50' : i % 2 ? 'bg-white/[0.02]' : ''}">
+                            <div class="w-7 text-center font-black font-orbitron text-sm" style="color:${medal[i] || '#6b7280'}">${i + 1}</div>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-sm font-bold text-white truncate">${escapeHtml(r.name)}${mine ? ' <span class="text-[10px] text-orange-300">(you)</span>' : ''}</div>
+                                <div class="text-[10px] text-gray-500">reached ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</div>
+                            </div>
+                            <div class="font-black font-orbitron text-sm text-orange-300 tracking-wider">A${r.ascensions} R${r.rebirths}</div>
+                        </div>`;
+                }).join('');
+            } catch (e) {
+                list.innerHTML = boardNote('Could not load the leaderboard right now. Try again in a bit.');
+                console.warn('Leaderboard load failed:', e && e.message);
+            }
+        }
+        function boardNote(t) { return `<div class="text-center text-sm text-gray-500 py-10">${escapeHtml(t)}</div>`; }
 
         function showGate(show) { document.getElementById('gate').classList.toggle('hidden', !show); }
         function gateNote(t) { document.getElementById('gate-note').innerText = t || ''; }
@@ -2898,8 +3007,11 @@
         // Small account line in the header (website only)
         function renderAccount() {
             const el = document.getElementById('acct-bar');
-            if (!Online.available()) { el.classList.add('hidden'); return; }
+            const board = document.getElementById('btn-board');
+            if (!Online.available()) { el.classList.add('hidden'); board.classList.add('hidden'); board.classList.remove('flex'); return; }
             el.classList.remove('hidden');
+            board.classList.remove('hidden');
+            board.classList.add('flex');
             if (Online.mode === 'online') {
                 el.innerHTML = `<span class="${Online.error ? 'text-red-400' : 'text-emerald-400'}">${Online.error ? 'Cloud save failed' : 'Saved to cloud'}</span>
                     <span class="text-gray-400">${escapeHtml(Online.name())}</span>

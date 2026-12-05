@@ -27,6 +27,10 @@ Live at **https://vault.reillyl.com** (GitHub Pages).
    ```
 
    Commit and push. GitHub Pages updates in about a minute.
+5. **Leaderboard:** SQL Editor -> New query -> paste all of `supabase/leaderboard.sql` -> Run.
+   Creates `vb_leaderboard` (anyone can read it, players only write their own row). The database stamps
+   when each player reached their A#R#, which is the tiebreak, so it can't be faked.
+   To remove a cheater: `delete from public.vb_leaderboard where name = 'TheirName';`
 
 Both values are safe to be public: the table rules only let a signed-in player touch their own row.
 While they're empty, the site still works but just plays offline (no sign-in screen).
