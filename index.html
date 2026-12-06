@@ -668,8 +668,7 @@
         // ---------------------------------------------------------------------
         //  ASCENSION  (written "A1 R3" = ascension 1, rebirth 3)
         //  Rebirths cap at R5; then you Ascend: rebirths, RP, rebirth upgrades
-        //  and ALL locked gear are wiped for Shards. Each ascension also unlocks
-        //  the next Ascension crate.
+        //  and unlocked gear are wiped for Shards. Locked gear is kept forever.
         // ---------------------------------------------------------------------
         const MAX_REBIRTHS = 5;
         const ASCENSION_COST_GROWTH = 3;   // every rebirth/ascend cost is 3x per ascension
@@ -936,7 +935,9 @@
         function shardReward()   { return SHARDS_BASE + SHARDS_PER_ASCENSION * (state.ascensions || 0); }
         function progressLabel() { return `A${state.ascensions || 0} R${state.rebirths}`; }
         function rebirthReward() { return REBIRTH_BASE_RP + state.rebirths; }
-        function keepSlots()     { return Math.min(MAX_KEEP_SLOTS, 1 + state.rebirths); }
+        // Lock slots: 1 + rebirths, and never fewer than the most you've ever had
+        // (so ascending doesn't take slots away from your forever items).
+        function keepSlots()     { return Math.min(MAX_KEEP_SLOTS, Math.max(state.lockSlots || 1, 1 + state.rebirths)); }
         function keptCount()     { return state.gear.filter(g => g.keep).length; }
         function headStart(lvl = permLevel('start')) { return lvl ? 1000 * Math.pow(5, lvl - 1) : 0; }
 
@@ -2027,7 +2028,7 @@
                                     ? `<button onclick="unequip('${item.slot}')" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border border-gray-700 text-gray-400 hover:bg-gray-800">Unequip</button>`
                                     : `<button onclick="equipGear(${gear.uid})" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border border-blue-600 text-blue-400 bg-blue-900/20 hover:bg-blue-900/40">Equip</button>
                                        ${`<button onclick="sellGear(${gear.uid})" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border ${sure ? 'border-red-500 text-white bg-red-600 hover:bg-red-500' : 'border-yellow-700 text-yellow-400 bg-yellow-900/10 hover:bg-yellow-900/30'}">${sure ? 'Sure? $' + formatNumber(price) : 'Sell $' + formatNumber(price)}</button>`}`}
-                                ${`<button onclick="toggleKeep(${gear.uid})" title="${gear.keep ? 'Stop keeping' : 'Keep through rebirth (sells for $0)'}"
+                                ${`<button onclick="toggleKeep(${gear.uid})" title="${gear.keep ? 'Stop keeping' : 'Keep forever (sells for $0)'}"
                                     class="px-2 py-1.5 rounded-md border ${gear.keep ? 'border-purple-500 bg-purple-600 text-white' : 'border-gray-700 text-gray-500 hover:text-purple-300 hover:border-purple-600'}">
                                     <i data-lucide="${gear.keep ? 'lock' : 'lock-open'}" class="w-3.5 h-3.5"></i>
                                 </button>`}
@@ -2040,7 +2041,7 @@
                 sectionTitle('Equipped') + `<div class="grid grid-cols-2 gap-2">${slots}</div>` + summary +
                 sectionTitle(`Your Gear <span class="text-gray-600 font-mono normal-case">${state.gear.length}</span>`,
                              `<div class="text-[10px] font-bold uppercase text-purple-300 flex items-center gap-1"><i data-lucide="lock" class="w-3 h-3"></i> Keep ${keptCount()}/${keepSlots()}</div>`) +
-                `<div class="text-[10px] text-gray-600 -mt-2 mb-3 px-1">Locked gear survives rebirth but sells for $0.</div>` +
+                `<div class="text-[10px] text-gray-600 -mt-2 mb-3 px-1">Locked gear survives rebirths and ascensions but sells for $0.</div>` +
                 (list.length ? `<div class="space-y-2 pb-8">${cards}</div>` : `
                     <div class="p-6 rounded-xl border-2 border-dashed border-gray-800 bg-gray-900/30 flex flex-col items-center text-center gap-3">
                         <i data-lucide="swords" class="w-8 h-8 text-gray-700"></i>
@@ -2071,7 +2072,7 @@
             if (!gear) return;
             if (!gear.keep && keptCount() >= keepSlots()) {
                 const n = keepSlots();
-                alert(`All ${n} keep slot${n === 1 ? ' is' : 's are'} used. Unlock something first. You get more keep slots each rebirth.`);
+                alert(`All ${n} keep slot${n === 1 ? ' is' : 's are'} used. Unlock something first. You get more keep slots each rebirth (up to 4), and you never lose them.`);
                 return;
             }
             gear.keep = !gear.keep;
@@ -2302,10 +2303,10 @@
                 </div>`;
 
             const resets = ascending
-                ? 'Rebirths, RP, rebirth upgrades, ALL locked gear, credits, tokens, shop upgrades' + (shardLevel('core') ? ' (token ones kept)' : '') + ', loot bag'
+                ? 'Rebirths, RP, rebirth upgrades, unlocked gear, credits, tokens, shop upgrades' + (shardLevel('core') ? ' (token ones kept)' : '') + ', loot bag'
                 : 'Credits, tokens, shop upgrades' + (permLevel('memory') ? ' (token ones kept)' : '') + ', loot bag, unlocked gear';
             const keeps = ascending
-                ? 'Shards, shard upgrades, decks, settings, stats'
+                ? 'Locked gear, shards, shard upgrades, decks, settings, stats'
                 : 'RP, rebirth upgrades, locked gear, shards, settings, stats';
 
             container.innerHTML = `
@@ -2335,7 +2336,7 @@
                 <div class="space-y-3 mb-8">${perms}</div>
 
                 ${sectionTitle('<span class="text-orange-400">Ascension Shop</span>', '<div class="text-[10px] text-gray-600">Kept forever</div>')}
-                ${!state.ascensions && !state.shards ? `<div class="text-[10px] text-gray-500 mb-3 px-1 leading-relaxed">Reach R${MAX_REBIRTHS}, then Ascend for Shards. Ascending wipes your rebirths and locked gear, but every ascension unlocks a brand new crate with the Ascended rarity.</div>` : ''}
+                ${!state.ascensions && !state.shards ? `<div class="text-[10px] text-gray-500 mb-3 px-1 leading-relaxed">Reach R${MAX_REBIRTHS}, then Ascend for Shards. Ascending wipes your rebirths, but your locked gear comes with you, and every ascension takes you somewhere new.</div>` : ''}
                 <div class="space-y-3 pb-8">${shardShop}</div>`;
         }
 
@@ -2375,6 +2376,8 @@
                 nextUid: state.nextUid,
                 shards: state.shards || 0,
                 shardPerms: state.shardPerms || {},
+                lockSlots: keepSlots(),
+                migrations: state.migrations,
                 ascensions: state.ascensions || 0
             };
         }
@@ -2425,12 +2428,13 @@
             const lockedNames = state.gear.filter(g => g.keep || g.bound).map(g => ITEMS[g.id].name);
             const nextCrate = CRATES.find(c => c.ascension === (state.ascensions || 0) + 1);
             const msg = `ASCEND to A${(state.ascensions || 0) + 1} R0 for +${reward} Shards?\n\n` +
-                        `You lose: your rebirths, RP, rebirth upgrades, ALL locked gear, credits, tokens, shop upgrades and loot bag.\n` +
-                        (lockedNames.length ? `Locked gear that will be GONE: ${lockedNames.join(', ')}\n` : '') +
+                        `You lose: your rebirths, RP, rebirth upgrades, credits, tokens, shop upgrades, loot bag and any gear that isn't locked.\n` +
+                        `Locked gear kept forever: ${lockedNames.length ? lockedNames.join(', ') : 'none'}\n` +
                         (nextCrate ? `\nUnlocks: ${nextCrate.name}` : '');
             if (!confirm(msg)) return;
             if (miner.active) stopMiner('IDLE');
 
+            const survivors = state.gear.filter(g => g.keep || g.bound);
             const fresh = defaultState();
             const next = {
                 ...fresh,
@@ -2441,12 +2445,16 @@
                 stats: { ...state.stats, ascensions: (state.stats.ascensions || 0) + 1 },
                 progressAt: new Date().toISOString(),
                 activeTab: 'rebirth',
-                gear: []
+                // Locked gear is yours forever (and still sells for $0).
+                gear: survivors.map(g => ({ ...g, keep: true, bound: true }))
             };
             if (shardLevel('core')) {
                 next.upgrades.multi = upgradeLevel('multi');
                 next.upgrades.speed = upgradeLevel('speed');
             }
+            Object.entries(state.equipped).forEach(([slot, uid]) => {
+                if (survivors.some(g => g.uid === uid)) next.equipped[slot] = uid;
+            });
             state = next;
             selected.clear();
             saveGame();
