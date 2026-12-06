@@ -18,11 +18,13 @@ const PLAYERS = {
     hard:   { cps: 8, overhead: 3 },   // clicks/s, seconds per break (spinner)
     normal: { cps: 6, overhead: 7 }    // + study question
 };
-// Shard upgrades a player realistically owns on arrival in each world.
+// Shard upgrades a player can afford on arrival in each world. Ascensions pay
+// 10, 15, 20 shards, so the budget is 10 at A1, 25 at A2, 45 at A3. Spent on
+// stats; Eternal Core (15) is the --core variant (token upgrades kept).
 const SHARDS_BY_WORLD = {
-    1: { edge: 2, fate: 1, golden: 1, core: 1 },
-    2: { edge: 2, fate: 2, golden: 1, core: 1, echo: 1 },
-    3: { edge: 3, fate: 2, golden: 2, drill: 1, core: 1, echo: 2 }
+    1: { edge: 1, golden: 1 },                                  // 8 of 10
+    2: { edge: 2, fate: 1, golden: 1, echo: 1 },                // 23 of 25
+    3: { edge: 2, fate: 2, golden: 2, echo: 1, drill: 1 }       // 40 of 45
 };
 // The 4 items a player carries in: one per slot, World 1's best ids.
 const CARRY_IDS = ['phoenix_butterfly', 'solar_gloves', 'phoenix_pistol', 'sunfire_charm'];
@@ -138,11 +140,8 @@ function bot(opts) {
     state.ascensions = opts.ascensions;
     state.shardPerms = Object.assign({}, opts.shardPerms);
     state.rp = 3 * (state.shardPerms.echo || 0);
-    if (opts.fresh) {
-        state.upgrades = {};
-    } else {
-        state.upgrades = { multi: 9, speed: 5 };   // kept by Eternal Core
-    }
+    // Shop upgrades reset on ascend; Eternal Core keeps the token ones.
+    state.upgrades = state.shardPerms.core ? { multi: 9, speed: 5 } : {};
     if (typeof worldCrates === 'function') state.activeCrate = worldCrates()[0].id;
     (opts.carry || []).forEach(spec => {
         state.gear.push({ uid: state.nextUid++, id: spec.id, perks: spec.perks, keep: true, bound: true });
@@ -197,7 +196,7 @@ function loadoutFor(g, world, loadout) {
         .map(id => ({ id, perks: makeCarry(g, id, lines, q) }));
 }
 
-function scenario({ world, player, loadout, runs = 20, fresh = false }) {
+function scenario({ world, player, loadout, runs = 20, fresh = false, core = false }) {
     const res = [];
     for (let i = 0; i < runs; i++) {
         const g = loadGame();
@@ -208,7 +207,7 @@ function scenario({ world, player, loadout, runs = 20, fresh = false }) {
         const opts = {
             ...PLAYERS[player], fresh, carry, limit: LIMIT_H * 3600,
             ascensions: fresh ? 0 : (world === 1 ? 1 : world),
-            shardPerms: fresh ? {} : SHARDS_BY_WORLD[world]
+            shardPerms: fresh ? {} : Object.assign({}, SHARDS_BY_WORLD[world], core ? { core: 1 } : {})
         };
         res.push(g.run(`(${bot.toString()})(${JSON.stringify(opts)})`));
     }
@@ -287,9 +286,9 @@ function check() {
     const fails = [], lines = [];
     const want = (ok, label, value) => { lines.push(`${ok ? 'PASS' : 'FAIL'}  ${label}: ${JSON.stringify(value)}`); if (!ok) fails.push(label); };
 
-    const fresh = scenario({ world: 1, player: 'normal', loadout: 'empty', fresh: true, runs: 10 });
-    // Within 15% of v0.067's 6.45h under this same bot (the old 3.5-4h came from a different sim).
-    want(fresh.firstRunH >= 5.5 && fresh.firstRunH <= 7.4, 'World 1 fresh first run within 15% of v0.067 (normal)', fresh.firstRunH);
+    const fresh = scenario({ world: 1, player: 'normal', loadout: 'empty', fresh: true, runs: 30 });
+    // Within 15% of v0.067 under this same bot: 6.05h over 60 runs (the old 3.5-4h came from a different sim).
+    want(fresh.firstRunH >= 5.15 && fresh.firstRunH <= 6.95, 'World 1 fresh first run within 15% of v0.067 (normal)', fresh.firstRunH);
 
     const worlds = hasWorlds ? [1, 2, 3] : [1];
     const totals = {};
@@ -304,12 +303,18 @@ function check() {
         const ratio = r2(empty.totalH / great.totalH);
         want(ratio >= 2 && ratio <= 3, `World ${w} great vs empty build 2-3x`, ratio);
         if (w >= 2) {
-            want(typ.firstRunH >= 3 && typ.firstRunH <= 4, `World ${w} first run 3-4h (hard, typical)`, typ.firstRunH);
+            // Every run climbs the same ladder from zero, so a first run can't be 3-4x a later
+            // one (ruling, Task 8): it sits in the same band, and whole-world time grows instead.
+            want(typ.firstRunH >= 0.6 && typ.firstRunH <= 1.25, `World ${w} first run 35-75m (hard, typical)`, typ.firstRunH);
             want(typ.laterRebirthH >= 0.75 && typ.laterRebirthH <= 1, `World ${w} later rebirths 45-60m`, typ.laterRebirthH);
             want(r2(empty.totalH / typ.totalH) <= 3, `World ${w} empty <= 3x typical`, r2(empty.totalH / typ.totalH));
         }
     }
-    if (hasWorlds) want(totals[3] > totals[2], 'World 3 longer than World 2', [totals[2], totals[3]]);
+    if (hasWorlds) want(totals[3] >= totals[2] * 1.15, 'World 3 at least 15% longer than World 2', [totals[2], totals[3]]);
+    if (hasWorlds) {
+        const core = scenario({ world: 2, player: 'hard', loadout: 'typical', core: true, runs: 10 });
+        lines.push(`INFO  World 2 with Eternal Core: first ${core.firstRunH}h, later ${core.laterRebirthH}h, total ${core.totalH}h`);
+    }
     if (hasLines) {
         const rr = rarity(2, 400000);
         want(rr.p3stat >= 1 / 400 && rr.p3stat <= 1 / 200, 'sell+luck+dmg knife ~1 in 300', rr.p3stat);
@@ -332,7 +337,7 @@ if (require.main === module) {
     else {
         const out = scenario({
             world: +arg('world', 1), player: arg('player', 'hard'), loadout: arg('loadout', 'empty'),
-            runs: +arg('runs', 20), fresh: !!arg('fresh')
+            runs: +arg('runs', 20), fresh: !!arg('fresh'), core: !!arg('core')
         });
         console.log(JSON.stringify(out));
     }

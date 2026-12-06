@@ -115,3 +115,36 @@ test('rebirth cost scales with the world', () => {
     assert.ok(w2 / w1 >= 100, 'W2 vs W1 ' + w2 / w1);
     assert.ok(w3 / w2 >= 100, 'W3 vs W2 ' + w3 / w2);
 });
+
+test('shop and head start prices scale with the world', () => {
+    const g = loadGame();
+    g.run('state.perms = { start: 2 };');
+    at(g, 1); const p1 = g.run('upgradeCost(UPGRADES[0])'), h1 = g.run('headStart()');
+    at(g, 2); const p2 = g.run('upgradeCost(UPGRADES[0])'), h2 = g.run('headStart()');
+    assert.strictEqual(p2, p1 * 1000);
+    assert.strictEqual(h2, h1 * 1000);
+});
+
+test('token upgrades cost more in each later world', () => {
+    const g = loadGame();
+    const multi = w => { at(g, w); return g.run(`upgradeCost(UPGRADES.find(u => u.id === 'multi'))`); };
+    assert.ok(multi(2) > multi(1), 'W2 multi not dearer');
+    assert.ok(multi(3) > multi(2), 'W3 multi not dearer');
+});
+
+test('each later world has tougher crates and thinner payback', () => {
+    const g = loadGame();
+    const w = JSON.parse(g.run(`JSON.stringify(WORLDS.map(w => {
+        const list = worldCrates(w.id).filter(c => !c.ascension);
+        const paid = list.filter(c => c.price > 0);
+        const payback = paid.map(c => {
+            const total = Object.values(c.weights).reduce((a, b) => a + b, 0);
+            const avg = Object.entries(c.weights).reduce((s, [r, x]) => s + x / total * RARITY[r].value, 0);
+            return c.valueMult * avg / c.price;
+        });
+        return { hp: list.reduce((s, c) => s + c.hp, 0), payback: Math.max(...payback) };
+    }))`));
+    assert.ok(w[1].hp > w[0].hp && w[2].hp > w[1].hp, 'hp ' + w.map(x => x.hp));
+    assert.ok(w[1].payback < w[0].payback && w[2].payback < w[1].payback, 'payback ' + w.map(x => x.payback));
+    assert.ok(w[2].payback > 1, 'World 3 crates must still pay back');
+});

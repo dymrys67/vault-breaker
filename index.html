@@ -419,7 +419,7 @@
 
         // Average payout of a paid crate = its price x this (at base luck).
         // Above 1 means opening crates makes money; the real cost is clicks.
-        const CRATE_PROFIT = 1.18;
+        const CRATE_PROFIT = 1.20;
 
         // rank = order. value = relative worth (scaled per crate below).
         const RARITIES = [
@@ -774,12 +774,20 @@
 
         // ---------------------------------------------------------------------
         //  WORLDS  (each ascension past A1 is a new world: new crates, new rules)
-        //  World 1 = A0-A1, World 2 = A2, World 3 = A3. scale = price/value size.
+        //  World 1 = A0-A1, World 2 = A2, World 3 = A3.
+        //  scale     = price/value size (shop and Head Start prices scale too)
+        //  hpMult    = crate HP vs the crate's listed hp
+        //  profit    = crate payback (what an average opening returns per credit)
+        //  tokenCost = token upgrade price multiplier (slower first run)
+        //  Each world is harder than the last (tuned with tools/sim.js).
         // ---------------------------------------------------------------------
         const WORLDS = [
-            { id: 1, name: 'The Vault', desc: 'Where it all started.', colors: ['#60a5fa', '#a855f7'], scale: 1 },
-            { id: 2, name: 'Frostbound', desc: 'A frozen world. Every item can roll extra stat lines.', colors: ['#38bdf8', '#f0f9ff'], scale: 1000 },
-            { id: 3, name: 'The Mirror Realm', desc: 'Nothing is what it seems. Reflect your gear to bless it - or break it.', colors: ['#c4b5fd', '#f5f3ff'], scale: 1000000 }
+            { id: 1, name: 'The Vault', desc: 'Where it all started.', colors: ['#60a5fa', '#a855f7'],
+              scale: 1, hpMult: 1, profit: CRATE_PROFIT, tokenCost: 1 },
+            { id: 2, name: 'Frostbound', desc: 'A frozen world. Every item can roll extra stat lines.', colors: ['#38bdf8', '#f0f9ff'],
+              scale: 1000, hpMult: 3, profit: 1.10, tokenCost: 12 },
+            { id: 3, name: 'The Mirror Realm', desc: 'Nothing is what it seems. Reflect your gear to bless it - or break it.', colors: ['#c4b5fd', '#f5f3ff'],
+              scale: 1000000, hpMult: 7, profit: 1.065, tokenCost: 25 }
         ];
         const MAX_WORLD = WORLDS.length;
         function currentWorld() { return Math.min(MAX_WORLD, Math.max(1, state.ascensions || 0)); }
@@ -794,6 +802,8 @@
         const ITEMS = {};
         CRATES.forEach(crate => {
             crate.world = crate.world || 1;
+            const world = WORLDS[crate.world - 1];
+            crate.hp = Math.round(crate.hp * world.hpMult);
             crate.itemIds = crate.items.map(([rarity, shape, name]) => {
                 const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
                 const slot = SHAPE_SLOT[shape];
@@ -803,7 +813,7 @@
             });
             const total = Object.values(crate.weights).reduce((a, b) => a + b, 0);
             const avg = Object.entries(crate.weights).reduce((s, [r, w]) => s + w / total * RARITY[r].value, 0);
-            if (!crate.valueMult) crate.valueMult = CRATE_PROFIT * crate.price / avg;
+            if (!crate.valueMult) crate.valueMult = world.profit * crate.price / avg;
             Object.keys(crate.weights).forEach(r => {
                 if (!crate.itemIds.some(id => ITEMS[id].rarity === r)) console.error(`${crate.name} has no ${r} items`);
             });
@@ -855,8 +865,8 @@
 
         // Sell and luck bonuses have diminishing returns, so one great item is a
         // big upgrade but can't break the economy. effective = cap * (1 - e^(-raw/cap))
-        const SELL_CAP = 0.35;   // total sell bonus tops out below +35%
-        const LUCK_CAP = 0.35;   // total luck bonus tops out below +0.35
+        const SELL_CAP = 0.45;   // total sell bonus tops out below +45%
+        const LUCK_CAP = 0.45;   // total luck bonus tops out below +0.45
 
         // Miner (same numbers as the old game)
         const MINER_BASE = 0.5;
@@ -1116,10 +1126,12 @@
         // (so ascending doesn't take slots away from your forever items).
         function keepSlots()     { return Math.min(MAX_KEEP_SLOTS, Math.max(state.lockSlots || 1, 1 + state.rebirths)); }
         function keptCount()     { return state.gear.filter(g => g.keep).length; }
-        function headStart(lvl = permLevel('start')) { return lvl ? 1000 * Math.pow(5, lvl - 1) : 0; }
+        function headStart(lvl = permLevel('start')) { return lvl ? 1000 * Math.pow(5, lvl - 1) * worldInfo().scale : 0; }
 
         function upgradeCost(upg) {
-            return Math.floor(upg.baseCost * Math.pow(upg.costMult, upgradeLevel(upg.id)));
+            const world = worldInfo();
+            return Math.floor(upg.baseCost * Math.pow(upg.costMult, upgradeLevel(upg.id))) *
+                   (upg.currency === 'credits' ? world.scale : world.tokenCost);
         }
 
         // =====================================================================
