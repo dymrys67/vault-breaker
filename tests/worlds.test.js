@@ -155,3 +155,13 @@ test('ascend card names what comes next', () => {
     at(g, 1); assert.strictEqual(g.run('ascendUnlockText()'), 'Enter World 2: Frostbound');
     at(g, 2); assert.strictEqual(g.run('ascendUnlockText()'), 'Enter World 3: The Mirror Realm');
 });
+
+test('the new-world intro plays only when the world changes', () => {
+    const g = loadGame();
+    g.run('var introFor = []; playWorldIntro = w => { introFor.push(w.id); return Promise.resolve(); };');
+    at(g, 0, 5); g.run('state.credits = rebirthCost(); doAscend();');
+    assert.strictEqual(g.run('state.ascensions'), 1);
+    assert.strictEqual(g.run('JSON.stringify(introFor)'), '[]');
+    at(g, 1, 5); g.run('state.credits = rebirthCost(); doAscend();');
+    assert.strictEqual(g.run('JSON.stringify(introFor)'), '[2]');
+});

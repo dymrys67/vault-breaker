@@ -21,7 +21,7 @@ function extractScript(html) {
 // An element that accepts anything the UI code does to it.
 function stubElement() {
     const el = {
-        style: {}, dataset: {}, innerHTML: '', innerText: '', textContent: '', value: '',
+        style: { setProperty() {} }, dataset: {}, innerHTML: '', innerText: '', textContent: '', value: '',
         classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); },
                      toggle(c, on) { const want = on === undefined ? !this._s.has(c) : on; want ? this._s.add(c) : this._s.delete(c); return want; },
                      contains(c) { return this._s.has(c); } },
