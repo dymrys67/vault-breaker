@@ -444,9 +444,10 @@
         // because it's too ordinary there to be worth celebrating.
         const ANIMATED_RARITIES = ['legendary', 'mythic', 'divine', 'celestial', 'ascended'];
         const NO_ANIMATION_IN = {
-            legendary: ['void', 'celestial', 'singularity', 'ascendant', 'eternal', 'genesis'],
-            mythic: ['singularity', 'ascendant', 'eternal', 'genesis'],
-            divine: ['genesis']
+            legendary: ['void', 'celestial', 'singularity', 'ascendant',
+                        'crystal', 'avalanche', 'zero', 'mirage', 'twinmoon', 'mirrorcore'],
+            mythic: ['singularity', 'ascendant', 'avalanche', 'zero', 'twinmoon', 'mirrorcore'],
+            divine: ['zero', 'mirrorcore']
         };
         function isSpecial(item) {
             return ANIMATED_RARITIES.includes(item.rarity) && !(NO_ANIMATION_IN[item.rarity] || []).includes(item.crate);
@@ -483,8 +484,6 @@
         // Which stat an extra line (or a knife's bonus line) rolls. Sell is the rarest.
         // Never repeats a stat the item already has.
         const EXTRA_STAT_WEIGHT = { dmg: 8, dshot: 4, luck: 1, sell: 0.3 };
-        // Until Worlds exist, every ascension past the first counts as its own world.
-        function currentWorld() { return Math.max(1, Math.min(3, state.ascensions || 0)); }
         // Double Shot: % chance each crate drops a bonus second item.
         const DSHOT_CAP = 25;   // tuned with the sim: more made one item worth too much
 
@@ -589,7 +588,7 @@
                 ['divine', 'pistol', 'Event Horizon Pistol'], ['divine', 'karambit', 'Singularity Karambit'],
                 ['celestial', 'gloves', 'Infinity Gloves'], ['celestial', 'butterfly', 'Event Horizon Butterfly']
               ] },
-            // ---- Ascension crates: each one unlocks at that many ascensions ----
+            // ---- World 1 bonus crate: unlocks at A1 ----
             { id: 'ascendant', name: 'Ascendant Vault', price: 700000000, hp: 220, color: '#ff6a3d', desc: 'Forged in the first ascension.',
               ascension: 1, theme: ['#ff6a3d', '#fde68a'],
               weights: { legendary: 30, mythic: 40, divine: 20, celestial: 8, ascended: 2 },
@@ -600,32 +599,200 @@
                 ['celestial', 'gloves', 'Solar Gloves'],
                 ['ascended', 'butterfly', 'Phoenix Butterfly'], ['ascended', 'pistol', 'Phoenix Pistol']
               ] },
-            { id: 'eternal', name: 'Eternal Cache', price: 5000000000, hp: 330, color: '#34d399', desc: 'It was always here.',
-              ascension: 2, theme: ['#10b981', '#e0f2fe'],
-              weights: { mythic: 40, divine: 35, celestial: 18, ascended: 7 },
+            // =================================================================
+            //  WORLD 2: FROSTBOUND  (A2)  -  prices x1000. Items can roll extra stat lines.
+            // =================================================================
+            { id: 'drift', world: 2, name: 'Snowdrift Box', price: 0, hp: 6, color: '#cbd5e1', desc: 'Free. Mostly snow.',
+              valueMult: 6000, theme: ['#cbd5e1', '#94a3b8'],
+              weights: { common: 80, uncommon: 18, rare: 2 },
               items: [
-                ['mythic', 'charm', 'Eternal Charm'], ['mythic', 'pistol', 'Everlight Pistol'],
-                ['divine', 'gloves', 'Eternal Gloves'], ['divine', 'karambit', 'Timeless Karambit'],
-                ['celestial', 'charm', 'Hourglass Charm'], ['celestial', 'pistol', 'Chrono Pistol'],
-                ['ascended', 'cleaver', 'Eternal Cleaver'], ['ascended', 'gloves', 'Chrono Gloves']
+                ['common', 'gloves', 'Frayed Mittens'], ['common', 'pistol', 'Frosted Popgun'], ['common', 'charm', 'Snowflake Charm'],
+                ['uncommon', 'gloves', 'Wool Mittens'], ['uncommon', 'charm', 'Icicle Charm'],
+                ['rare', 'pistol', 'Rimed Revolver']
               ] },
-            { id: 'genesis', name: 'Genesis Core', price: 35000000000, hp: 500, color: '#fbbf24', desc: 'Where it all began.',
-              ascension: 3, theme: ['#fafafa', '#f59e0b'],
-              weights: { divine: 45, celestial: 37, ascended: 18 },
+            { id: 'tundra', world: 2, name: 'Tundra Crate', price: 100000, hp: 10, color: '#a5b4c4', desc: 'Dug out of the ice.',
+              theme: ['#64748b', '#e2e8f0'],
+              weights: { common: 55, uncommon: 30, rare: 12, epic: 3 },
               items: [
-                ['divine', 'charm', 'Genesis Charm'], ['divine', 'gloves', 'Genesis Gloves'],
-                ['celestial', 'pistol', 'Big Bang Pistol'], ['celestial', 'combat', 'Origin Combat Knife'],
-                ['ascended', 'karambit', 'Genesis Karambit'], ['ascended', 'butterfly', 'First Light Butterfly'],
-                ['ascended', 'charm', 'Creation Charm']
+                ['common', 'gloves', 'Tundra Gloves'], ['common', 'charm', 'Pine Cone Charm'],
+                ['uncommon', 'pistol', 'Sled Pistol'], ['uncommon', 'gloves', 'Fur Lined Gloves'],
+                ['rare', 'charm', 'Compass Rose Charm'], ['rare', 'pistol', 'Frostbite Pistol'],
+                ['epic', 'gloves', 'Huskrunner Gloves']
+              ] },
+            { id: 'glacier', world: 2, name: 'Glacier Case', price: 750000, hp: 16, color: '#7dd3fc', desc: 'Older than the vault.',
+              theme: ['#7dd3fc', '#e0f2fe'],
+              weights: { uncommon: 45, rare: 35, epic: 16, legendary: 4 },
+              items: [
+                ['uncommon', 'charm', 'Ice Cube Charm'], ['uncommon', 'gloves', 'Climbing Gloves'],
+                ['rare', 'pistol', 'Glacier Pistol'], ['rare', 'gloves', 'Crampon Gloves'],
+                ['epic', 'charm', 'Frozen Heart Charm'], ['epic', 'pistol', 'Crevasse Pistol'],
+                ['legendary', 'gloves', 'Glacier King Gloves'], ['legendary', 'butterfly', 'Frostbite Butterfly']
+              ] },
+            { id: 'blizzard', world: 2, name: 'Blizzard Chest', price: 5000000, hp: 25, color: '#e0f2fe', desc: 'You can hear the wind inside.',
+              theme: ['#bae6fd', '#475569'],
+              weights: { uncommon: 30, rare: 40, epic: 24, legendary: 6 },
+              items: [
+                ['uncommon', 'pistol', 'Whiteout Pistol'], ['uncommon', 'charm', 'Snowglobe Charm'],
+                ['rare', 'gloves', 'Storm Gloves'], ['rare', 'charm', 'Hailstone Charm'],
+                ['epic', 'pistol', 'Gale Pistol'], ['epic', 'gloves', 'Squall Gauntlets'],
+                ['legendary', 'pistol', 'Blizzard Pistol'], ['legendary', 'combat', 'Icebreaker Combat Knife']
+              ] },
+            { id: 'aurora', world: 2, name: 'Aurora Vault', price: 35000000, hp: 40, color: '#5eead4', desc: 'Lit by the northern lights.',
+              theme: ['#2dd4bf', '#c084fc'],
+              weights: { rare: 40, epic: 42, legendary: 18 },
+              items: [
+                ['rare', 'charm', 'Northern Star Charm'], ['rare', 'pistol', 'Prism Pistol'],
+                ['epic', 'gloves', 'Aurora Gloves'], ['epic', 'charm', 'Polar Light Charm'],
+                ['legendary', 'gloves', 'Borealis Gauntlets'], ['legendary', 'charm', 'Aurora Core Charm'],
+                ['legendary', 'karambit', 'Aurora Karambit']
+              ] },
+            { id: 'permafrost', world: 2, name: 'Permafrost Cache', price: 250000000, hp: 60, color: '#60a5fa', desc: 'Frozen for a million years.',
+              theme: ['#1d4ed8', '#bfdbfe'],
+              weights: { rare: 30, epic: 45, legendary: 21, mythic: 4 },
+              items: [
+                ['rare', 'gloves', 'Permafrost Gloves'],
+                ['epic', 'pistol', 'Cryo Pistol'], ['epic', 'charm', 'Frozen Fossil Charm'],
+                ['legendary', 'pistol', 'Deep Freeze Blaster'], ['legendary', 'cleaver', 'Permafrost Cleaver'],
+                ['mythic', 'gloves', 'Frostwalker Gloves'], ['mythic', 'karambit', 'Permafrost Karambit']
+              ] },
+            { id: 'crystal', world: 2, name: 'Crystal Relic', price: 2000000000, hp: 90, color: '#a5f3fc', desc: 'Grown, not built.',
+              theme: ['#67e8f9', '#f0abfc'],
+              weights: { epic: 50, legendary: 35, mythic: 12, divine: 3 },
+              items: [
+                ['epic', 'gloves', 'Crystal Gloves'], ['epic', 'charm', 'Geode Charm'],
+                ['legendary', 'pistol', 'Crystal Pistol'], ['legendary', 'charm', 'Diamond Dust Charm'],
+                ['mythic', 'butterfly', 'Crystal Butterfly'], ['mythic', 'gloves', 'Shardplate Gloves'],
+                ['divine', 'combat', 'Crystal Combat Knife']
+              ] },
+            { id: 'avalanche', world: 2, name: 'Avalanche Vault', price: 15000000000, hp: 140, color: '#f1f5f9', desc: 'Everything comes down at once.',
+              theme: ['#f8fafc', '#38bdf8'],
+              weights: { epic: 35, legendary: 42, mythic: 17, divine: 5, celestial: 1 },
+              items: [
+                ['epic', 'charm', 'Avalanche Charm'],
+                ['legendary', 'gloves', 'Rockslide Gloves'], ['legendary', 'karambit', 'Avalanche Karambit'],
+                ['mythic', 'pistol', 'Thunderfall Pistol'], ['mythic', 'charm', 'Snow Crown Charm'],
+                ['divine', 'gloves', 'Glacial Titan Gloves'], ['divine', 'butterfly', 'Avalanche Butterfly'],
+                ['celestial', 'cleaver', 'Avalanche Cleaver']
+              ] },
+            { id: 'zero', world: 2, name: 'Absolute Zero', price: 100000000000, hp: 220, color: '#e0f2fe', desc: 'Nothing moves in here.',
+              theme: ['#e0f2fe', '#0ea5e9'],
+              weights: { legendary: 30, mythic: 40, divine: 20, celestial: 8, ascended: 2 },
+              items: [
+                ['legendary', 'charm', 'Kelvin Charm'], ['legendary', 'pistol', 'Absolute Pistol'],
+                ['mythic', 'gloves', 'Zero Point Gloves'], ['mythic', 'combat', 'Absolute Combat Knife'],
+                ['divine', 'pistol', 'Cryostasis Pistol'], ['divine', 'karambit', 'Zero Karambit'],
+                ['celestial', 'gloves', 'Frozen Time Gloves'],
+                ['ascended', 'butterfly', 'Absolute Zero Butterfly'], ['ascended', 'pistol', 'Absolute Zero Pistol']
+              ] },
+            // =================================================================
+            //  WORLD 3: THE MIRROR REALM  (A3)  -  prices x1,000,000. Reflections unlock here.
+            // =================================================================
+            { id: 'glassbox', world: 3, name: 'Glass Shard Box', price: 0, hp: 6, color: '#d4d4d8', desc: 'Free. Mind your fingers.',
+              valueMult: 6000000, theme: ['#d4d4d8', '#a1a1aa'],
+              weights: { common: 80, uncommon: 18, rare: 2 },
+              items: [
+                ['common', 'gloves', 'Cracked Gloves'], ['common', 'pistol', 'Glass Popgun'], ['common', 'charm', 'Shard Charm'],
+                ['uncommon', 'gloves', 'Silver Thread Gloves'], ['uncommon', 'charm', 'Hand Mirror Charm'],
+                ['rare', 'pistol', 'Pane Revolver']
+              ] },
+            { id: 'silvered', world: 3, name: 'Silvered Crate', price: 100000000, hp: 10, color: '#cbd5e1', desc: 'Polished to a shine.',
+              theme: ['#94a3b8', '#f8fafc'],
+              weights: { common: 55, uncommon: 30, rare: 12, epic: 3 },
+              items: [
+                ['common', 'gloves', 'Polished Gloves'], ['common', 'charm', 'Silver Spoon Charm'],
+                ['uncommon', 'pistol', 'Silvered Pistol'], ['uncommon', 'gloves', 'Mirrorknit Gloves'],
+                ['rare', 'charm', 'Locket Charm'], ['rare', 'pistol', 'Gleam Pistol'],
+                ['epic', 'gloves', 'Reflector Gloves']
+              ] },
+            { id: 'lookingglass', world: 3, name: 'Looking Glass Case', price: 750000000, hp: 16, color: '#c4b5fd', desc: 'Something looks back.',
+              theme: ['#a78bfa', '#e9d5ff'],
+              weights: { uncommon: 45, rare: 35, epic: 16, legendary: 4 },
+              items: [
+                ['uncommon', 'charm', 'Monocle Charm'], ['uncommon', 'gloves', 'Velvet Gloves'],
+                ['rare', 'pistol', 'Looking Glass Pistol'], ['rare', 'gloves', 'Quicksilver Gloves'],
+                ['epic', 'charm', 'Backwards Clock Charm'], ['epic', 'pistol', 'Other Side Pistol'],
+                ['legendary', 'gloves', 'Mirror King Gloves'], ['legendary', 'butterfly', 'Looking Glass Butterfly']
+              ] },
+            { id: 'kaleido', world: 3, name: 'Kaleidoscope Chest', price: 5000000000, hp: 25, color: '#f0abfc', desc: 'Turn it and it changes.',
+              theme: ['#f472b6', '#22d3ee'],
+              weights: { uncommon: 30, rare: 40, epic: 24, legendary: 6 },
+              items: [
+                ['uncommon', 'pistol', 'Pattern Pistol'], ['uncommon', 'charm', 'Tile Charm'],
+                ['rare', 'gloves', 'Kaleido Gloves'], ['rare', 'charm', 'Spiral Charm'],
+                ['epic', 'pistol', 'Fractal Pistol'], ['epic', 'gloves', 'Mosaic Gauntlets'],
+                ['legendary', 'pistol', 'Kaleidoscope Pistol'], ['legendary', 'combat', 'Fractal Combat Knife']
+              ] },
+            { id: 'prism', world: 3, name: 'Prism Vault', price: 35000000000, hp: 40, color: '#fde68a', desc: 'Splits light into every color.',
+              theme: ['#facc15', '#a855f7'],
+              weights: { rare: 40, epic: 42, legendary: 18 },
+              items: [
+                ['rare', 'charm', 'Rainbow Charm'], ['rare', 'pistol', 'Refractor Pistol'],
+                ['epic', 'gloves', 'Spectrum Gloves'], ['epic', 'charm', 'Lens Charm'],
+                ['legendary', 'gloves', 'Prismatic Gauntlets'], ['legendary', 'charm', 'Prism Heart Charm'],
+                ['legendary', 'karambit', 'Prism Karambit']
+              ] },
+            { id: 'echo', world: 3, name: 'Echo Cache', price: 250000000000, hp: 60, color: '#a5b4fc', desc: 'Everything inside happens twice.',
+              theme: ['#6366f1', '#e0e7ff'],
+              weights: { rare: 30, epic: 45, legendary: 21, mythic: 4 },
+              items: [
+                ['rare', 'gloves', 'Echo Gloves'],
+                ['epic', 'pistol', 'Mirror Pistol'], ['epic', 'charm', 'Twin Charm'],
+                ['legendary', 'pistol', 'Reflection Blaster'], ['legendary', 'cleaver', 'Mirror Cleaver'],
+                ['mythic', 'gloves', 'Doppelganger Gloves'], ['mythic', 'karambit', 'Reflection Karambit']
+              ] },
+            { id: 'mirage', world: 3, name: 'Mirage Relic', price: 2000000000000, hp: 90, color: '#fcd34d', desc: 'Is it even there?',
+              theme: ['#fbbf24', '#f5d0fe'],
+              weights: { epic: 50, legendary: 35, mythic: 12, divine: 3 },
+              items: [
+                ['epic', 'gloves', 'Mirage Gloves'], ['epic', 'charm', 'Oasis Charm'],
+                ['legendary', 'pistol', 'Phantom Pistol'], ['legendary', 'charm', 'Illusion Charm'],
+                ['mythic', 'butterfly', 'Mirage Butterfly'], ['mythic', 'gloves', 'Haze Gloves'],
+                ['divine', 'combat', 'Mirage Combat Knife']
+              ] },
+            { id: 'twinmoon', world: 3, name: 'Twin Moon Vault', price: 15000000000000, hp: 140, color: '#e2e8f0', desc: 'Two moons, one sky.',
+              theme: ['#e2e8f0', '#818cf8'],
+              weights: { epic: 35, legendary: 42, mythic: 17, divine: 5, celestial: 1 },
+              items: [
+                ['epic', 'charm', 'Moonlit Charm'],
+                ['legendary', 'gloves', 'Twin Moon Gloves'], ['legendary', 'karambit', 'Moonlight Karambit'],
+                ['mythic', 'pistol', 'Eclipse Pistol'], ['mythic', 'charm', 'Double Moon Charm'],
+                ['divine', 'gloves', 'Silver Moon Gauntlets'], ['divine', 'butterfly', 'Twin Moon Butterfly'],
+                ['celestial', 'cleaver', 'Eclipse Cleaver']
+              ] },
+            { id: 'mirrorcore', world: 3, name: 'Mirror Core', price: 100000000000000, hp: 220, color: '#f5f3ff', desc: 'The first reflection.',
+              theme: ['#f5f3ff', '#8b5cf6'],
+              weights: { legendary: 30, mythic: 40, divine: 20, celestial: 8, ascended: 2 },
+              items: [
+                ['legendary', 'charm', 'Endless Hall Charm'], ['legendary', 'pistol', 'Infinite Pistol'],
+                ['mythic', 'gloves', 'Mirrorbound Gloves'], ['mythic', 'combat', 'Shattered Combat Knife'],
+                ['divine', 'pistol', 'Mirror Core Pistol'], ['divine', 'karambit', 'Inverse Karambit'],
+                ['celestial', 'gloves', 'Reflection Gauntlets'],
+                ['ascended', 'butterfly', 'Mirror Butterfly'], ['ascended', 'pistol', 'Infinity Mirror Pistol']
               ] }
         ];
-        // Ascension crates stay locked until you've ascended enough times.
-        function crateUnlocked(crate) { return (state.ascensions || 0) >= (crate.ascension || 0); }
+
+        // ---------------------------------------------------------------------
+        //  WORLDS  (each ascension past A1 is a new world: new crates, new rules)
+        //  World 1 = A0-A1, World 2 = A2, World 3 = A3. scale = price/value size.
+        // ---------------------------------------------------------------------
+        const WORLDS = [
+            { id: 1, name: 'The Vault', desc: 'Where it all started.', colors: ['#60a5fa', '#a855f7'], scale: 1 },
+            { id: 2, name: 'Frostbound', desc: 'A frozen world. Every item can roll extra stat lines.', colors: ['#38bdf8', '#f0f9ff'], scale: 1000 },
+            { id: 3, name: 'The Mirror Realm', desc: 'Nothing is what it seems. Reflect your gear to bless it - or break it.', colors: ['#c4b5fd', '#f5f3ff'], scale: 1000000 }
+        ];
+        const MAX_WORLD = WORLDS.length;
+        function currentWorld() { return Math.min(MAX_WORLD, Math.max(1, state.ascensions || 0)); }
+        function worldInfo(w = currentWorld()) { return WORLDS[w - 1]; }
+        // You can only open your current world's crates (the Ascendant Vault also needs A1).
+        function crateUnlocked(crate) { return crate.world === currentWorld() && (state.ascensions || 0) >= (crate.ascension || 0); }
+        // This world's crates, cheapest first (shown in the Crates tab, locked or not).
+        function worldCrates(w = currentWorld()) { return CRATES.filter(c => c.world === w).sort((a, b) => a.price - b.price); }
         const CRATE = Object.fromEntries(CRATES.map(c => [c.id, c]));
 
         // Build the item registry and work out each crate's value scale.
         const ITEMS = {};
         CRATES.forEach(crate => {
+            crate.world = crate.world || 1;
             crate.itemIds = crate.items.map(([rarity, shape, name]) => {
                 const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
                 const slot = SHAPE_SLOT[shape];
@@ -800,9 +967,7 @@
                 });
                 state.migrations = { ...(saved.migrations || {}) };
                 migrateWorlds1(state);
-                if (!CRATE[state.activeCrate] || !crateUnlocked(CRATE[state.activeCrate])) state.activeCrate = 'scrap';
-                const maxHp = CRATE[state.activeCrate].hp;
-                if (!(state.hp > 0 && state.hp <= maxHp)) state.hp = maxHp;
+                fixActiveCrate();
                 if (typeof state.tokens !== 'number' || isNaN(state.tokens)) state.tokens = 0;
                 // Clamp upgrades to their current max (e.g. multi-open capped at 10 crates)
                 UPGRADES.forEach(u => { if (u.max !== undefined && upgradeLevel(u.id) > u.max) state.upgrades[u.id] = u.max; });
@@ -812,6 +977,14 @@
                 state = defaultState();
                 return false;
             }
+        }
+
+        // A crate from another world (or still locked) can't be your active crate:
+        // fall back to this world's first crate, and keep HP in range.
+        function fixActiveCrate() {
+            if (!CRATE[state.activeCrate] || !crateUnlocked(CRATE[state.activeCrate])) state.activeCrate = worldCrates()[0].id;
+            const maxHp = CRATE[state.activeCrate].hp;
+            if (!(state.hp > 0 && state.hp <= maxHp)) state.hp = maxHp;
         }
 
         // Worlds update (v0.1), runs once per save:
@@ -929,9 +1102,12 @@
             }).join('');
         }
 
-        function rebirthCost()   { return REBIRTH_BASE_COST * Math.pow(REBIRTH_COST_GROWTH, state.rebirths) * Math.pow(ASCENSION_COST_GROWTH, state.ascensions || 0); }
+        // World 1 gets 3x pricier at A1; later worlds use their own price scale instead.
+        function rebirthCost()   { return REBIRTH_BASE_COST * worldInfo().scale * Math.pow(REBIRTH_COST_GROWTH, state.rebirths) * (currentWorld() === 1 ? Math.pow(ASCENSION_COST_GROWTH, state.ascensions || 0) : 1); }
         function shardLevel(id)  { return (state.shardPerms || {})[id] || 0; }
-        function canAscend()     { return state.rebirths >= MAX_REBIRTHS; }
+        function atMaxRebirths() { return state.rebirths >= MAX_REBIRTHS; }
+        // Ascending moves you on to the next world, so it stops at the last one.
+        function canAscend()     { return atMaxRebirths() && (state.ascensions || 0) < MAX_WORLD; }
         function shardReward()   { return SHARDS_BASE + SHARDS_PER_ASCENSION * (state.ascensions || 0); }
         function progressLabel() { return `A${state.ascensions || 0} R${state.rebirths}`; }
         function rebirthReward() { return REBIRTH_BASE_RP + state.rebirths; }
@@ -1709,7 +1885,7 @@
 
         // ---- CRATES TAB ----
         function renderCratesTab(container) {
-            const cards = CRATES.map(crate => {
+            const cards = worldCrates().map(crate => {
                 const active = crate.id === state.activeCrate;
                 const total = Object.values(crate.weights).reduce((a, b) => a + b, 0);
                 const rars = RARITIES.filter(r => crate.weights[r.id]);
@@ -2383,7 +2559,7 @@
         }
 
         function doRebirth() {
-            if (spinning || answering || canAscend() || state.credits < rebirthCost()) return;
+            if (spinning || answering || atMaxRebirths() || state.credits < rebirthCost()) return;
             const kept = state.gear.filter(g => g.keep);
             const reward = rebirthReward();
             const msg = `Rebirth to ${`A${state.ascensions || 0} R${state.rebirths + 1}`} for +${reward} RP?\n\n` +
@@ -2414,6 +2590,7 @@
                 if (survivors.some(g => g.uid === uid)) next.equipped[slot] = uid;
             });
             state = next;
+            fixActiveCrate();
             state.credits = headStart();
             selected.clear();
             saveGame();
@@ -2456,6 +2633,7 @@
                 if (survivors.some(g => g.uid === uid)) next.equipped[slot] = uid;
             });
             state = next;
+            fixActiveCrate();
             selected.clear();
             saveGame();
             Online.flush();   // update the leaderboard right away
