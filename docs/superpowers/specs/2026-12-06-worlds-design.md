@@ -1,6 +1,6 @@
 # Vault Breaker: Worlds, Rare Rolls and Reflections (design)
 
-Date: 2026-12-06. Status: draft for approval.
+Date: 2026-12-06. Status: approved by the owner 2026-12-06.
 
 ## Why
 
@@ -85,6 +85,7 @@ What the owner wants is Grow Castle's "DCDIQ" feeling: a very rare item with the
   - A sell + luck + damage knife at all: ~1 in 300 knives.
   - The same knife with every line at q ≥ 0.7: ~1 in 10,000+ knives.
 - **Perk ranges stay as percentages and don't grow per world.** A +40% sell line is just as useful in World 5. This is what makes a god item last.
+- **No double rolls (owner).** An item never has two lines of the same stat. The chase is rare *combinations* (sell + luck + damage), not doubled lines.
 - **Rarities per world (builder's call).** Every world uses the same rarity ladder (Common to Ascended) with today's PERK_RANGES. A world's crates climb that ladder again, and the price/value scale is ~1000x. New worlds don't beat old gear with bigger numbers. They beat it with more lines (World 2+) and stars (World 3+). Locked World 1 Ascended items stay strong in World 2. That's intended, because the owner wants a god pull to last, and the diminishing returns in section 4 keep it at 2-3x, not a skip.
 - **Knife lines (builder's call).** The line-count roll adds lines on top of the knife's guaranteed two (main + bonus): 2 lines ~85%, 3 lines ~14%, 4 lines ~1%. A 4-line knife has every stat and is the ultimate pull. The bonus line and extra lines are weighted the same way, with sell the rarest. The weights are tuned until the rarity targets below are hit.
 
@@ -97,6 +98,14 @@ What the owner wants is Grow Castle's "DCDIQ" feeling: a very rare item with the
   - Migration: refund every shard spent on them (25 for the slot plus each Empower level's cost).
   - The current heirloom item becomes a normal locked item, which means it uses a lock slot.
   - If all lock slots are already full, the heirloom item still stays locked anyway, so nobody loses it.
+
+### 3b. One-time nerf of existing items (owner)
+
+Only about 4 players have the game, and the owner held back the wider release until these changes landed.
+
+- **Migration:** every perk line on every item in an existing save is cut to **10% of its current value**. For example, +160% sell becomes +16%, +1.60 luck becomes +0.16, and 40% Double Shot becomes 4%. This covers sell, luck, Double Shot and damage, on locked items and the heirloom too. Old 100%+ items stop dominating.
+- **Run it once per save,** marked by a save flag. Items rolled after the update use the new roll rules and are not nerfed.
+- **Patch notes** tell players about the nerf.
 
 ### 4. Diminishing returns (the economy fix)
 
