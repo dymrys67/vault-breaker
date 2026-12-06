@@ -145,7 +145,9 @@
                 </button>
                 <!-- Progress in player lingo: A1 R3 = ascension 1, rebirth 3 -->
                 <button onclick="switchTab('rebirth')" id="progress-badge" title="Ascension / Rebirth"
-                    class="text-[11px] font-black font-orbitron tracking-wider px-2 py-0.5 rounded border border-orange-500/50 bg-orange-500/10 text-orange-300 hover:bg-orange-500/20">A0 R0</button>
+                    class="whitespace-nowrap text-[11px] font-black font-orbitron tracking-wider px-2 py-0.5 rounded border border-orange-500/50 bg-orange-500/10 text-orange-300 hover:bg-orange-500/20">A0 R0</button>
+                <!-- Current world (World 2+ get their own name and colours) -->
+                <span id="world-name" title="Your world" class="whitespace-nowrap text-[11px] font-black font-orbitron tracking-wider px-2 py-0.5 rounded border">THE VAULT</span>
                 <!-- Leaderboard (website only) -->
                 <button onclick="openBoard()" id="btn-board" title="Leaderboard"
                     class="hidden items-center gap-1 text-[11px] font-black font-orbitron tracking-wider px-2 py-0.5 rounded border border-yellow-500/50 bg-yellow-500/10 text-yellow-300 hover:bg-yellow-500/20">
@@ -166,6 +168,23 @@
                 <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Tokens</div>
                 <div class="text-lg font-mono text-red-400 font-bold tracking-tight leading-none flex items-center gap-2">
                     <i data-lucide="disc" class="w-3.5 h-3.5"></i> <span id="header-tokens">0.0</span>
+                </div>
+            </div>
+            <!-- World 3+: Mirror Dust and Wards -->
+            <div id="header-reflect" class="hidden flex items-center gap-4">
+                <div class="w-px h-6 bg-gray-800"></div>
+                <div class="flex flex-col items-end" title="Mirror Dust: spend it to Reflect gear in the Gear tab">
+                    <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Dust</div>
+                    <div class="text-lg font-mono text-violet-300 font-bold tracking-tight leading-none flex items-center gap-2">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> <span id="header-dust">0</span>
+                    </div>
+                </div>
+                <div class="w-px h-6 bg-gray-800"></div>
+                <div class="flex flex-col items-end" title="Wards: each one stops a Reflection from shattering an item">
+                    <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Wards</div>
+                    <div class="text-lg font-mono text-cyan-300 font-bold tracking-tight leading-none flex items-center gap-2">
+                        <i data-lucide="shield" class="w-3.5 h-3.5"></i> <span id="header-wards">0</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1983,6 +2002,14 @@
         function updateHUD() {
             document.getElementById('header-tokens').innerText = formatTokens(state.tokens);
             document.getElementById('progress-badge').innerText = progressLabel();
+            const world = worldInfo(), worldEl = document.getElementById('world-name');
+            worldEl.innerText = world.name.toUpperCase();
+            worldEl.style.color = world.colors[0];
+            worldEl.style.borderColor = world.colors[0] + '80';
+            worldEl.style.background = world.colors[0] + '1a';
+            document.getElementById('header-reflect').classList.toggle('hidden', currentWorld() < 3);
+            document.getElementById('header-dust').innerText = formatNumber(state.dust || 0);
+            document.getElementById('header-wards').innerText = formatNumber(state.wards || 0);
             document.getElementById('stat-power').innerText = formatDamage(stats.power);
             document.getElementById('stat-luck').innerText = stats.luck.toFixed(2) + 'x';
             document.getElementById('stat-crit').innerText = stats.dshot > 0 ? `${+stats.dshot.toFixed(1)}% double shot` : '';
@@ -2364,7 +2391,7 @@
             const b = stats.bonus;
             const summary = `
                 <div class="grid grid-cols-4 gap-1 text-center mt-3 mb-6">
-                    ${[['Damage', '+' + +b.dmg.toFixed(1) + '%'], ['Luck', '+' + b.luck.toFixed(2)], ['Double', +stats.dshot.toFixed(1) + '%'], ['Sell', '+' + +b.sell.toFixed(1) + '%']]
+                    ${[['Damage', PERKS.dmg.fmt(+b.dmg.toFixed(1))], ['Luck', PERKS.luck.fmt(b.luck)], ['Double', +stats.dshot.toFixed(1) + '%'], ['Sell', PERKS.sell.fmt(+b.sell.toFixed(1))]]
                         .map(([k, v]) => `<div class="rounded-lg bg-gray-900/60 border border-gray-800 py-1.5"><div class="text-[9px] uppercase text-gray-500 font-bold">${k}</div><div class="text-xs font-mono text-white">${v}</div></div>`).join('')}
                 </div>`;
 
@@ -2403,6 +2430,7 @@
                                     class="px-2 py-1.5 rounded-md border ${gear.keep ? 'border-purple-500 bg-purple-600 text-white' : 'border-gray-700 text-gray-500 hover:text-purple-300 hover:border-purple-600'}">
                                     <i data-lucide="${gear.keep ? 'lock' : 'lock-open'}" class="w-3.5 h-3.5"></i>
                                 </button>`}
+                                ${canReflect(gear) ? reflectButton(gear) : ''}
                             </div>
                         </div>
                     </div>`;
@@ -2418,6 +2446,29 @@
                         <i data-lucide="swords" class="w-8 h-8 text-gray-700"></i>
                         <div class="text-xs text-gray-500">Legendary and better pulls show up here with random perks. Street Case is the first crate with a Legendary chance.</div>
                     </div>`);
+        }
+
+        // World 3+: the Reflect button on a gear card (its tooltip shows the odds).
+        function reflectButton(gear) {
+            const o = reflectOdds(gear.stars || 0), pct = x => Math.round(x * 100) + '%';
+            const afford = (state.dust || 0) >= REFLECT_COST;
+            const tip = `Reflect for ${REFLECT_COST} Mirror Dust - Bless ${pct(o.bless)} / Curse ${pct(o.curse)} / Shatter ${pct(o.shatter)}`;
+            return `<button onclick="reflectClick(${gear.uid})" title="${tip}" ${afford ? '' : 'disabled'}
+                        class="px-2 py-1.5 rounded-md border ${afford ? 'border-violet-600 text-violet-300 bg-violet-900/20 hover:bg-violet-900/40' : 'border-gray-800 text-gray-700 cursor-not-allowed'}">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    </button>`;
+        }
+        function reflectClick(uid) {
+            const gear = state.gear.find(g => g.uid === uid);
+            const name = gear ? ITEMS[gear.id].name : '';
+            const refund = gear ? shatterRefund(gear) : 0;
+            const result = reflectGear(uid);
+            if (!result) return;
+            flashScreen({ bless: 'flash-gold', curse: 'flash-red', shatter: 'flash-white', warded: 'flash-white' }[result]);
+            updateHUD();
+            rerenderSidebar();
+            if (result === 'shatter') alert(`${name} shattered. +${refund} Mirror Dust back.`);
+            if (result === 'warded') alert(`${name} was about to shatter - a Ward saved it. Wards left: ${state.wards}.`);
         }
 
         function equipGear(uid) {
@@ -2605,7 +2656,8 @@
             const ready = state.credits >= cost;
             const ascending = canAscend();
             const kept = state.gear.filter(g => g.keep);
-            const nextCrate = CRATES.find(c => c.ascension === (state.ascensions || 0) + 1);
+            const unlockText = ascendUnlockText();
+            const endOfWorlds = atMaxRebirths() && !ascending;
 
             const keptList = kept.length
                 ? kept.map(g => {
@@ -2631,7 +2683,7 @@
                         <div>
                             <div class="text-[10px] font-bold uppercase tracking-widest text-orange-400">Ascend to A${(state.ascensions || 0) + 1} R0</div>
                             <div class="text-lg font-black font-orbitron text-white">+${shardReward()} Shards</div>
-                            ${nextCrate ? `<div class="text-[10px] text-orange-200 mt-0.5">Unlocks the ${nextCrate.name}</div>` : ''}
+                            ${unlockText ? `<div class="text-[10px] text-orange-200 mt-0.5">${unlockText}</div>` : ''}
                         </div>
                         <div class="text-right">
                             <div class="text-[10px] font-bold uppercase tracking-widest text-gray-500">You have</div>
@@ -2648,6 +2700,11 @@
                         class="w-full py-3 rounded-lg font-black uppercase tracking-[0.2em] text-xs font-orbitron ${ready ? 'bg-orange-600 hover:bg-orange-500 text-white shadow-[0_0_20px_rgba(255,106,61,0.5)]' : 'bg-gray-800 text-gray-600 cursor-not-allowed'}">
                         ${ready ? 'Ascend' : 'Need $' + formatNumber(cost)}
                     </button>
+                </div>` : endOfWorlds ? `
+                <div class="rounded-xl border-2 border-dashed border-violet-700 bg-gradient-to-br from-violet-900/30 to-[#0e1019] p-5 mb-4 text-center">
+                    <div class="text-[10px] font-bold uppercase tracking-widest text-violet-400">You reached the end - for now</div>
+                    <div class="text-lg font-black font-orbitron text-white mt-1">World ${MAX_WORLD + 1} coming soon</div>
+                    <div class="text-[10px] text-gray-400 mt-1">Keep pulling and reflecting. Your locked gear comes with you when it opens.</div>
                 </div>` : `
                 <div class="rounded-xl border-2 border-purple-800 bg-gradient-to-br from-purple-900/40 to-[#0e1019] p-4 mb-4">
                     <div class="flex justify-between items-start mb-3">
@@ -2676,9 +2733,10 @@
             const resets = ascending
                 ? 'Rebirths, RP, rebirth upgrades, unlocked gear, credits, tokens, shop upgrades' + (shardLevel('core') ? ' (token ones kept)' : '') + ', loot bag'
                 : 'Credits, tokens, shop upgrades' + (permLevel('memory') ? ' (token ones kept)' : '') + ', loot bag, unlocked gear';
+            const reflectKeeps = currentWorld() >= 3 ? ', Mirror Dust, Wards' : '';
             const keeps = ascending
-                ? 'Locked gear, shards, shard upgrades, decks, settings, stats'
-                : 'RP, rebirth upgrades, locked gear, shards, settings, stats';
+                ? 'Locked gear, shards, shard upgrades' + reflectKeeps + ', decks, settings, stats'
+                : 'RP, rebirth upgrades, locked gear, shards' + reflectKeeps + ', settings, stats';
 
             container.innerHTML = `
                 <div class="flex items-end justify-between mb-3 px-1">
@@ -2796,15 +2854,24 @@
             flashScreen('flash-white');
         }
 
+        // What the next ascension opens up: a new world, or (A0 -> A1) the Ascendant Vault.
+        function ascendUnlockText() {
+            const nextAsc = (state.ascensions || 0) + 1;
+            const nextWorld = Math.min(MAX_WORLD, Math.max(1, nextAsc));
+            if (nextWorld !== currentWorld()) return `Enter World ${nextWorld}: ${worldInfo(nextWorld).name}`;
+            const crate = CRATES.find(c => c.ascension === nextAsc && c.world === nextWorld);
+            return crate ? `Unlocks the ${crate.name}` : '';
+        }
+
         function doAscend() {
             if (spinning || answering || !canAscend() || state.credits < rebirthCost()) return;
             const reward = shardReward();
             const lockedNames = state.gear.filter(g => g.keep || g.bound).map(g => ITEMS[g.id].name);
-            const nextCrate = CRATES.find(c => c.ascension === (state.ascensions || 0) + 1);
+            const unlockText = ascendUnlockText();
             const msg = `ASCEND to A${(state.ascensions || 0) + 1} R0 for +${reward} Shards?\n\n` +
                         `You lose: your rebirths, RP, rebirth upgrades, credits, tokens, shop upgrades, loot bag and any gear that isn't locked.\n` +
                         `Locked gear kept forever: ${lockedNames.length ? lockedNames.join(', ') : 'none'}\n` +
-                        (nextCrate ? `\nUnlocks: ${nextCrate.name}` : '');
+                        (unlockText ? `\n${unlockText}` : '');
             if (!confirm(msg)) return;
             if (miner.active) stopMiner('IDLE');
 

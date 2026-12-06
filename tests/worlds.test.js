@@ -148,3 +148,10 @@ test('each later world has tougher crates and thinner payback', () => {
     assert.ok(w[1].payback < w[0].payback && w[2].payback < w[1].payback, 'payback ' + w.map(x => x.payback));
     assert.ok(w[2].payback > 1, 'World 3 crates must still pay back');
 });
+
+test('ascend card names what comes next', () => {
+    const g = loadGame();
+    at(g, 0); assert.strictEqual(g.run('ascendUnlockText()'), 'Unlocks the Ascendant Vault');
+    at(g, 1); assert.strictEqual(g.run('ascendUnlockText()'), 'Enter World 2: Frostbound');
+    at(g, 2); assert.strictEqual(g.run('ascendUnlockText()'), 'Enter World 3: The Mirror Realm');
+});
