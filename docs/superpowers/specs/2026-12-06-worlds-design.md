@@ -154,6 +154,12 @@ Measure each target for two kinds of player:
 | Sell + luck + damage knife | ~1 in 300 knives |
 | Same knife, all lines q ≥ 0.7 | ~1 in 10,000+ knives |
 | Reflecting junk items for dust | loses dust on average |
+| Easy stretch at the end of each rebirth | ≤ ~20% of that rebirth's time |
+
+**Pacing inside a rebirth (owner, from player feedback).** Players liked that the early game felt hard and then got easy. The easy part should be a short payoff at the end, though, not most of the run.
+- **"Easy stretch":** the time from the moment money stops being the limit (you can afford full batches of your world's best unlocked crate with bankroll to spare) until you rebirth.
+- **Target:** at most ~20% of each rebirth, so most of a run is a climb. Tune it with the gap between the top crate's price and the rebirth cost.
+- **This applies to every world, World 1 included.**
 
 **Definitions (builder's call).**
 - "First run" = R0 to R1 in that world.
