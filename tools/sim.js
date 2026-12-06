@@ -1,0 +1,334 @@
+// Vault Breaker balance simulator. Plays the REAL game code (loaded from
+// index.html) with a simple bot, and checks the design's balance targets.
+//
+//   node tools/sim.js --world 2 --player hard --loadout typical
+//   node tools/sim.js --fresh                 (brand-new player, A0 R0, World 1)
+//   node tools/sim.js --rarity --world 2      (how rare the god knife is)
+//   node tools/sim.js --reflect               (reflection economy)
+//   node tools/sim.js --check                 (every target; exit 1 on a miss)
+//
+// Players: hard = no study mode, fast clicks; normal = study mode on.
+// Loadouts: empty = nothing locked; typical = 4 locked items with average
+// rolls from the previous world; great = 4 locked 3-line items at q ~0.8.
+const { loadGame } = require('./load-game');
+
+const PLAYERS = {
+    hard:   { cps: 8, overhead: 3 },   // clicks/s, seconds per break (spinner)
+    normal: { cps: 6, overhead: 7 }    // + study question
+};
+// Shard upgrades a player realistically owns on arrival in each world.
+const SHARDS_BY_WORLD = {
+    1: { edge: 2, fate: 1, golden: 1, core: 1 },
+    2: { edge: 2, fate: 2, golden: 1, core: 1, echo: 1 },
+    3: { edge: 3, fate: 2, golden: 2, drill: 1, core: 1, echo: 2 }
+};
+// The 4 items a player carries in: one per slot, World 1's best ids.
+const CARRY_IDS = ['phoenix_butterfly', 'solar_gloves', 'phoenix_pistol', 'sunfire_charm'];
+const LIMIT_H = 200;
+
+function arg(name, def) {
+    const i = process.argv.indexOf('--' + name);
+    if (i < 0) return def;
+    const v = process.argv[i + 1];
+    return v === undefined || v.startsWith('--') ? true : v;
+}
+const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const r2 = x => Math.round(x * 100) / 100;
+
+// ---------------------------------------------------------------------------
+// The bot runs INSIDE the game sandbox (it is stringified and evaluated there),
+// so every name below is the game's own function or constant.
+// ---------------------------------------------------------------------------
+function bot(opts) {
+    const hasWorlds = typeof WORLDS !== 'undefined';
+    const T = { t: 0 };
+    const tokensPerSec = 0.2;    // Miner played on the side (~12 tokens/min)
+
+    function crateList() { return CRATES.filter(crateUnlocked).sort((a, b) => a.price - b.price); }
+    function bestCrate() { const l = crateList(); return l[l.length - 1]; }
+    function score(g) {          // the bot's taste: economy first
+        let s = 0;
+        g.perks.forEach(p => {
+            const v = perkValue(g, p);
+            s += p.stat === 'luck' ? v * 1.5 : p.stat === 'sell' ? v / 60 : p.stat === 'dshot' ? v / 60 : v / 100;
+        });
+        return s;
+    }
+    function bestEquip() {
+        SLOTS.forEach(s => {
+            const c = state.gear.filter(g => ITEMS[g.id].slot === s.id).sort((a, b) => score(b) - score(a));
+            state.equipped[s.id] = c[0] ? c[0].uid : null;
+        });
+        recalcStats();
+    }
+    function trimGear() {
+        const eq = new Set(Object.values(state.equipped));
+        state.gear = state.gear.filter(g => {
+            if (eq.has(g.uid) || isLocked(g)) return true;
+            state.credits += sellPrice(ITEMS[g.id], g);
+            return false;
+        });
+    }
+    function buyStuff() {
+        let go = true;
+        while (go) {
+            go = false;
+            for (const u of UPGRADES) {
+                if (u.max !== undefined && upgradeLevel(u.id) >= u.max) continue;
+                const c = upgradeCost(u);
+                if (u.currency === 'credits' && c < state.credits * 0.05) { state.credits -= c; state.upgrades[u.id] = upgradeLevel(u.id) + 1; go = true; }
+                if (u.currency === 'tokens' && c <= state.tokens) { state.tokens -= c; state.upgrades[u.id] = upgradeLevel(u.id) + 1; go = true; }
+            }
+        }
+        recalcStats();
+    }
+    function spendRP() {
+        const order = ['memory', 'start', 'market', 'power', 'luck', 'miner'];
+        let go = true;
+        while (go) {
+            go = false;
+            for (const id of order) {
+                const u = PERM_UPGRADES.find(x => x.id === id);
+                if (!u || (u.max !== undefined && permLevel(id) >= u.max)) continue;
+                const c = Math.floor(u.baseCost * Math.pow(u.costMult, permLevel(id)));
+                if (c <= state.rp) { state.rp -= c; state.perms[id] = permLevel(id) + 1; go = true; break; }
+            }
+        }
+    }
+    function pickCrate() {
+        const n = openCount(), l = crateList();
+        for (let i = l.length - 1; i >= 0; i--) if (state.credits >= cratePrice(l[i]) * n * 3) return l[i];
+        for (let i = l.length - 1; i >= 0; i--) if (state.credits >= cratePrice(l[i])) return l[i];
+        return l[0];
+    }
+    function easyNow() {        // money no longer the limit
+        const b = bestCrate();
+        return state.credits >= cratePrice(b) * openCount() * 3;
+    }
+    function breakOnce() {
+        const crate = pickCrate();
+        state.activeCrate = crate.id;
+        const hp = typeof crateHp === 'function' ? crateHp(crate) : crate.hp;
+        const clicks = Math.ceil(hp / stats.power);
+        const count = affordableCount(crate);
+        state.credits -= cratePrice(crate) * count;
+        const take = () => {
+            const item = rollItemDef(crate, stats.luck);
+            if (isCool(item)) state.gear.push(rollGear(item));
+            else state.credits += Math.max(1, Math.round(baseValue(item) * stats.sell));
+            if (typeof dropExtras === 'function') dropExtras(crate);
+        };
+        for (let i = 0; i < count; i++) { take(); if (Math.random() * 100 < stats.dshot) take(); }
+        if (state.gear.length > 40) { bestEquip(); trimGear(); }
+        const dt = clicks / opts.cps + opts.overhead;
+        state.tokens += dt * tokensPerSec * (1 + 0.2 * permLevel('miner')) * (1 + 0.25 * shardLevel('drill'));
+        return dt;
+    }
+    function lockBest() {
+        state.gear.forEach(g => { if (!g.bound) g.keep = false; });
+        const free = state.gear.filter(g => !g.bound).sort((a, b) => score(b) - score(a));
+        let room = keepSlots() - state.gear.filter(g => g.keep || g.bound).length;
+        for (const g of free) { if (room <= 0) break; g.keep = true; room--; }
+    }
+
+    // ---- set up the starting state ----
+    state = defaultState();
+    state.ascensions = opts.ascensions;
+    state.shardPerms = Object.assign({}, opts.shardPerms);
+    state.rp = 3 * (state.shardPerms.echo || 0);
+    if (opts.fresh) {
+        state.upgrades = {};
+    } else {
+        state.upgrades = { multi: 9, speed: 5 };   // kept by Eternal Core
+    }
+    if (typeof worldCrates === 'function') state.activeCrate = worldCrates()[0].id;
+    (opts.carry || []).forEach(spec => {
+        state.gear.push({ uid: state.nextUid++, id: spec.id, perks: spec.perks, keep: true, bound: true });
+    });
+    if (typeof state.lockSlots !== 'undefined' || opts.carry) state.lockSlots = 4;
+    spendRP(); bestEquip();
+
+    const segs = [];          // [{ dur, easy }] one per rebirth
+    let segStart = 0, easyAt = null;
+    while (state.rebirths < MAX_REBIRTHS && T.t < opts.limit) {
+        T.t += breakOnce();
+        if (easyAt === null && easyNow()) easyAt = T.t;
+        if (Math.random() < 0.05) buyStuff();
+        if (state.credits >= rebirthCost()) {
+            const dur = T.t - segStart;
+            segs.push({ dur, easy: easyAt === null ? 0 : (T.t - easyAt) / dur });
+            bestEquip(); trimGear(); lockBest();
+            const before = state.rebirths;
+            doRebirth();
+            if (state.rebirths === before) throw new Error('doRebirth refused at ' + progressLabel());
+            spendRP(); bestEquip();
+            segStart = T.t; easyAt = null;
+            if (opts.fresh) break;   // a fresh player: only the first run matters
+        }
+    }
+    return { segs, total: T.t, capped: T.t >= opts.limit };
+}
+
+// Build a locked carry item from World-1 ids with a set number of lines and quality.
+function makeCarry(g, id, lines, q) {
+    return g.run(`(() => {
+        const item = ITEMS[${JSON.stringify(id)}];
+        const ranges = PERK_RANGES[item.rarity];
+        const main = SLOT_PERK[item.slot];
+        const order = [main, 'sell', 'luck', 'dshot', 'dmg'].filter((s, i, a) => a.indexOf(s) === i);
+        const want = item.slot === 'knife' ? ${lines} + 1 : ${lines};
+        return order.slice(0, want).map((stat, i) => {
+            let [lo, hi] = ranges[stat];
+            if (i === 0 && item.slot === 'knife') { lo *= KNIFE_PERK_MULT; hi *= KNIFE_PERK_MULT; }
+            const v = lo + (hi - lo) * ${q};
+            return { stat, v: stat === 'luck' ? Math.round(v * 100) / 100 : Math.round(v * 10) / 10, q: ${q} };
+        });
+    })()`);
+}
+
+function loadoutFor(g, world, loadout) {
+    if (loadout === 'empty' || (loadout === 'typical' && world === 1)) return [];
+    const lines = loadout === 'great' ? 3 : (world >= 3 ? 2 : 1);
+    const q = loadout === 'great' ? 0.8 : 0.33;
+    return CARRY_IDS.filter(id => g.run(`!!ITEMS[${JSON.stringify(id)}]`))
+        .map(id => ({ id, perks: makeCarry(g, id, lines, q) }));
+}
+
+function scenario({ world, player, loadout, runs = 20, fresh = false }) {
+    const res = [];
+    for (let i = 0; i < runs; i++) {
+        const g = loadGame();
+        const carry = fresh ? [] : loadoutFor(g, world, loadout);
+        const opts = {
+            ...PLAYERS[player], fresh, carry, limit: LIMIT_H * 3600,
+            ascensions: fresh ? 0 : (world === 1 ? 1 : world),
+            shardPerms: fresh ? {} : SHARDS_BY_WORLD[world]
+        };
+        res.push(g.run(`(${bot.toString()})(${JSON.stringify(opts)})`));
+    }
+    const segDur = k => med(res.map(r => (r.segs[k] ? r.segs[k].dur : r.total) / 3600));
+    const later = [1, 2, 3, 4].map(segDur);
+    return {
+        world, player, loadout: fresh ? 'fresh' : loadout,
+        firstRunH: r2(segDur(0)),
+        laterRebirthH: fresh ? null : r2(med(later)),
+        totalH: r2(med(res.map(r => r.total / 3600))),
+        easyShare: r2(med(res.flatMap(r => r.segs.map(s => s.easy)))),
+        hitLimit: res.filter(r => r.capped).length
+    };
+}
+
+// Share of knives from a world's top crate that roll sell + luck + damage,
+// and the share where all three are q >= 0.7.
+function rarity(world, samples = 1000000) {
+    const g = loadGame();
+    return g.run(`(() => {
+        state.ascensions = ${world === 1 ? 1 : world};
+        const list = CRATES.filter(crateUnlocked).sort((a, b) => a.price - b.price);
+        const top = list[list.length - 1];
+        const knives = top.itemIds.map(id => ITEMS[id]).filter(it => it.slot === 'knife' && isCool(it));
+        let three = 0, good = 0;
+        for (let i = 0; i < ${samples}; i++) {
+            const gear = rollGear(knives[i % knives.length]${world > 1 ? ', ' + world : ''});
+            const has = s => gear.perks.find(p => p.stat === s);
+            const a = has('sell'), b = has('luck'), c = has('dmg');
+            if (a && b && c) { three++; if (a.q >= 0.7 && b.q >= 0.7 && c.q >= 0.7) good++; }
+        }
+        return { crate: top.id, p3stat: three / ${samples}, p3statGood: good / ${samples} };
+    })()`);
+}
+
+// Reflection economy: EV of farming junk for dust, and how often a player
+// who reflects until 5 stars (or a break) gets there.
+function reflectStats(trials = 200000) {
+    const g = loadGame();
+    if (!g.run(`typeof reflectGear === 'function'`)) return null;
+    return g.run(`(() => {
+        state.ascensions = 3;
+        recalcStats();
+        confirm = () => true;
+        const leg = Object.values(ITEMS).find(it => it.rarity === 'legendary' && it.slot === 'charm');
+        // 1) junk farming: reflect an average single-line legendary once
+        let dustNet = 0;
+        for (let i = 0; i < ${trials}; i++) {
+            state.dust = REFLECT_COST; state.wards = 0;
+            const gear = rollGear(leg, 1); gear.perks.forEach(p => { p.q = 0.33; });
+            state.gear = [gear];
+            const r = reflectGear(gear.uid);
+            dustNet += state.dust - REFLECT_COST;
+        }
+        // 2) push to 5 stars
+        let made = 0;
+        const knife = Object.values(ITEMS).find(it => it.rarity === 'ascended' && it.slot === 'knife');
+        for (let i = 0; i < ${trials / 10}; i++) {
+            const gear = rollGear(knife, 3); state.gear = [gear]; state.wards = 0;
+            while (true) {
+                state.dust = REFLECT_COST;
+                const r = reflectGear(gear.uid);
+                if (r === 'shatter' || !state.gear.length) break;
+                if ((gear.stars || 0) >= 5) { made++; break; }
+            }
+        }
+        return { junkFarmEV: dustNet / ${trials}, pStar5: made / ${trials / 10} };
+    })()`);
+}
+
+// ---------------------------------------------------------------------------
+function check() {
+    const g = loadGame();
+    const hasWorlds = g.run(`typeof WORLDS !== 'undefined'`);
+    const hasLines = g.run(`typeof LINE_ODDS !== 'undefined'`);
+    const fails = [], lines = [];
+    const want = (ok, label, value) => { lines.push(`${ok ? 'PASS' : 'FAIL'}  ${label}: ${JSON.stringify(value)}`); if (!ok) fails.push(label); };
+
+    const fresh = scenario({ world: 1, player: 'normal', loadout: 'empty', fresh: true, runs: 10 });
+    want(fresh.firstRunH >= 3.5 && fresh.firstRunH <= 4, 'World 1 fresh first run 3.5-4h (normal)', fresh.firstRunH);
+
+    const worlds = hasWorlds ? [1, 2, 3] : [1];
+    const totals = {};
+    for (const w of worlds) {
+        const typ = scenario({ world: w, player: 'hard', loadout: 'typical' });
+        const empty = scenario({ world: w, player: 'hard', loadout: 'empty' });
+        const great = scenario({ world: w, player: 'hard', loadout: 'great' });
+        totals[w] = typ.totalH;
+        lines.push(`      world ${w} hard: typical ${JSON.stringify(typ)}`);
+        lines.push(`      world ${w} hard: empty total ${empty.totalH}h, great total ${great.totalH}h`);
+        want(typ.easyShare <= 0.2, `World ${w} easy stretch <= 20%`, typ.easyShare);
+        const ratio = r2(empty.totalH / great.totalH);
+        want(ratio >= 2 && ratio <= 3, `World ${w} great vs empty build 2-3x`, ratio);
+        if (w >= 2) {
+            want(typ.firstRunH >= 3 && typ.firstRunH <= 4, `World ${w} first run 3-4h (hard, typical)`, typ.firstRunH);
+            want(typ.laterRebirthH >= 0.75 && typ.laterRebirthH <= 1, `World ${w} later rebirths 45-60m`, typ.laterRebirthH);
+            want(r2(empty.totalH / typ.totalH) <= 3, `World ${w} empty <= 3x typical`, r2(empty.totalH / typ.totalH));
+        }
+    }
+    if (hasWorlds) want(totals[3] > totals[2], 'World 3 longer than World 2', [totals[2], totals[3]]);
+    if (hasLines) {
+        const rr = rarity(2, 400000);
+        want(rr.p3stat >= 1 / 400 && rr.p3stat <= 1 / 200, 'sell+luck+dmg knife ~1 in 300', rr.p3stat);
+        want(rr.p3statGood <= 1 / 10000, 'good god knife <= 1 in 10,000', rr.p3statGood);
+    } else lines.push('SKIP  rarity targets (multi-stat rolls not built yet)');
+    const rf = reflectStats();
+    if (rf) {
+        want(rf.junkFarmEV < 0, 'junk farming loses dust', rf.junkFarmEV);
+        lines.push(`INFO  P(reach 5 stars) = ${rf.pStar5}`);
+    } else lines.push('SKIP  reflection targets (reflections not built yet)');
+    console.log(lines.join('\n'));
+    console.log(fails.length ? `\n${fails.length} target(s) missed` : '\nAll targets met');
+    process.exit(fails.length ? 1 : 0);
+}
+
+if (require.main === module) {
+    if (arg('check')) check();
+    else if (arg('rarity')) console.log(JSON.stringify(rarity(+arg('world', 2), +arg('samples', 1000000))));
+    else if (arg('reflect')) console.log(JSON.stringify(reflectStats()));
+    else {
+        const out = scenario({
+            world: +arg('world', 1), player: arg('player', 'hard'), loadout: arg('loadout', 'empty'),
+            runs: +arg('runs', 20), fresh: !!arg('fresh')
+        });
+        console.log(JSON.stringify(out));
+    }
+}
+
+module.exports = { scenario, rarity, reflectStats };

@@ -1,0 +1,33 @@
+# Balance sim results
+
+Produced by `node tools/sim.js`, which plays the real game code from index.html with a bot.
+
+**Bot assumptions:**
+- Players:
+  - hard: 8 clicks/s, 3 s per break.
+  - normal: 6 clicks/s, 7 s per break, which covers the study question and spinner.
+- The Miner adds about 12 tokens/min.
+- The bot keeps 3 batches of bankroll and locks its best items at each rebirth.
+- It uses the game's own `doRebirth`.
+
+**Loadouts:**
+- empty: nothing locked.
+- typical: 4 locked items with average rolls from the previous world.
+- great: 4 locked 3-line items at q 0.8.
+
+## Baseline v0.067 (before the Worlds update)
+
+World 1, played at A1 with the World 1 shard upgrades (edge 2, fate 1, golden 1, core).
+
+| Scenario | First run | Later rebirths | Whole ascension | Easy share |
+|---|---|---|---|---|
+| hard, empty | 0.6 h | 0.38 h | 2.21 h | 0 |
+| hard, great | 0.02 h | 0.07 h | **0.28 h** | 0.08 |
+| normal, empty | 1.34 h | 0.89 h | 4.64 h | 0 |
+| normal, great | 0.04 h | 0.12 h | 0.53 h | 0 |
+| fresh A0 player, normal | 6.45 h | - | - | - |
+| fresh A0 player, hard | 3.06 h | - | - | - |
+
+**Great build vs empty build:** about 8x faster for both players (2.21 / 0.28 hard, 4.64 / 0.53 normal). The design target is 2-3x.
+
+The single-line World 1 rolls produce no sell + luck + damage knives at all (p3stat = 0).
