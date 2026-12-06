@@ -486,7 +486,7 @@
         // Until Worlds exist, every ascension past the first counts as its own world.
         function currentWorld() { return Math.max(1, Math.min(3, state.ascensions || 0)); }
         // Double Shot: % chance each crate drops a bonus second item.
-        const DSHOT_CAP = 75;
+        const DSHOT_CAP = 25;   // tuned with the sim: more made one item worth too much
 
         // ---------------------------------------------------------------------
         //  SLOTS + SHAPES
@@ -684,15 +684,12 @@
             { id: 'drill',    name: 'Deep Drill',    desc: '+25% tokens from the Miner',                 icon: 'pickaxe',    baseCost: 3,  costMult: 1.5 },
             { id: 'echo',     name: 'Rebirth Echo',  desc: 'Start each ascension with +3 RP',            icon: 'repeat',     baseCost: 4,  costMult: 1.7, max: 5 },
             { id: 'core',     name: 'Eternal Core',  desc: 'Keep token upgrades when you ascend',        icon: 'hard-drive', baseCost: 15, costMult: 1,   max: 1 },
-            { id: 'heirloom', name: 'Heirloom Slot', desc: 'Keep ONE item through every ascension, and upgrade it with shards', icon: 'crown', baseCost: 25, costMult: 1, max: 1 }
         ];
 
-        // Heirloom upgrades (paid in shards)
-        const HEIRLOOM_EMPOWER_STEP = 0.10;   // each Empower level: +10% to all the item's perks
-        const HEIRLOOM_EMPOWER_MAX = 10;
-        const HEIRLOOM_EMPOWER_BASE = 6;      // cost = 6 x 1.5^level
-        const HEIRLOOM_EMPOWER_MULT = 1.5;
-        const HEIRLOOM_REROLL_COST = 5;       // reroll all of the item's perks
+        // Sell and luck bonuses have diminishing returns, so one great item is a
+        // big upgrade but can't break the economy. effective = cap * (1 - e^(-raw/cap))
+        const SELL_CAP = 0.35;   // total sell bonus tops out below +35%
+        const LUCK_CAP = 0.35;   // total luck bonus tops out below +0.35
 
         // Miner (same numbers as the old game)
         const MINER_BASE = 0.5;
@@ -728,7 +725,7 @@
                 ascensions: 0,
                 shards: 0,
                 shardPerms: {},           // shard upgrade levels (last forever)
-                heirloomUid: null,        // the one item that survives ascension
+                migrations: { worlds1: true },   // one-time save upgrades already applied (new games need none)
                 progressAt: null,         // when this A#R# was reached (leaderboard tiebreak)
                 rp: 0,                    // rebirth points
                 perms: {},                // permanent (rebirth) upgrade levels
@@ -802,7 +799,8 @@
                 Object.keys(state.equipped).forEach(slot => {
                     if (!state.gear.some(g => g.uid === state.equipped[slot])) state.equipped[slot] = null;
                 });
-                if (!state.gear.some(g => g.uid === state.heirloomUid)) state.heirloomUid = null;
+                state.migrations = { ...(saved.migrations || {}) };
+                migrateWorlds1(state);
                 if (!CRATE[state.activeCrate] || !crateUnlocked(CRATE[state.activeCrate])) state.activeCrate = 'scrap';
                 const maxHp = CRATE[state.activeCrate].hp;
                 if (!(state.hp > 0 && state.hp <= maxHp)) state.hp = maxHp;
@@ -815,6 +813,29 @@
                 state = defaultState();
                 return false;
             }
+        }
+
+        // Worlds update (v0.1), runs once per save:
+        //  - every perk on every existing item drops to 10% (old 100%+ items stop dominating)
+        //  - the Heirloom is gone: its item becomes a normal locked item, and the
+        //    shards spent on the slot and Empower levels come back
+        function migrateWorlds1(s) {
+            if (s.migrations.worlds1) return;
+            s.gear.forEach(g => g.perks.forEach(p => {
+                const v = p.v * 0.1;
+                p.v = p.stat === 'luck' ? Math.round(v * 100) / 100 : Math.round(v * 10) / 10;
+            }));
+            const heir = s.gear.find(g => g.uid === s.heirloomUid);
+            if (heir) { heir.keep = true; heir.bound = true; }
+            let refund = s.shardPerms.heirloom ? 25 : 0;
+            s.gear.forEach(g => {
+                for (let l = 0; l < (g.empower || 0); l++) refund += Math.ceil(6 * Math.pow(1.5, l));
+                delete g.empower;
+            });
+            s.shards = (s.shards || 0) + refund;
+            delete s.shardPerms.heirloom;
+            delete s.heirloomUid;
+            s.migrations.worlds1 = true;
         }
 
         // ---- Save codes: move progress between the download and the website ----
@@ -914,7 +935,6 @@
         function canAscend()     { return state.rebirths >= MAX_REBIRTHS; }
         function shardReward()   { return SHARDS_BASE + SHARDS_PER_ASCENSION * (state.ascensions || 0); }
         function progressLabel() { return `A${state.ascensions || 0} R${state.rebirths}`; }
-        function heirloomGear()  { return state.gear.find(g => g.uid === state.heirloomUid) || null; }
         function rebirthReward() { return REBIRTH_BASE_RP + state.rebirths; }
         function keepSlots()     { return Math.min(MAX_KEEP_SLOTS, 1 + state.rebirths); }
         function keptCount()     { return state.gear.filter(g => g.keep).length; }
@@ -937,19 +957,19 @@
             stats = {
                 // Not rounded, so a +18% knife still counts at 1 base damage.
                 power: (1 + upgradeLevel('power')) * (1 + 0.2 * permLevel('power')) * (1 + 0.25 * shardLevel('edge')) * (1 + bonus.dmg / 100),
-                luck: 1 + upgradeLevel('luck') * 0.05 + permLevel('luck') * 0.05 + shardLevel('fate') * 0.1 + bonus.luck,
+                luck: Math.max(0.5, 1 + softCap(upgradeLevel('luck') * 0.05 + permLevel('luck') * 0.05 + shardLevel('fate') * 0.1 + bonus.luck, LUCK_CAP)),
                 dshot: Math.min(DSHOT_CAP, bonus.dshot),
-                sell: (1 + bonus.sell / 100) * (1 + 0.15 * shardLevel('golden')),
+                sell: Math.max(0.5, 1 + softCap(bonus.sell / 100 + 0.15 * shardLevel('golden'), SELL_CAP)),
                 bonus
             };
         }
 
-        // A perk's real value: items Empowered as an Heirloom get boosted.
-        function perkValue(gear, perk) {
-            if (!gear.empower) return perk.v;
-            const v = perk.v * (1 + HEIRLOOM_EMPOWER_STEP * gear.empower);
-            return perk.stat === 'luck' ? Math.round(v * 100) / 100 : Math.round(v * 10) / 10;
-        }
+        // Diminishing returns: grows almost 1:1 at first, never reaches cap.
+        // Negative values (curses) pass straight through.
+        function softCap(raw, cap) { return raw <= 0 ? raw : cap * (1 - Math.exp(-raw / cap)); }
+
+        // A perk's value (one place to change if perks ever get modified).
+        function perkValue(gear, perk) { return perk.v; }
 
         // =====================================================================
         //  LOOT
@@ -1034,7 +1054,7 @@
         }
         // Gear marked to keep through rebirth (or already kept once) sells for $0,
         // so nobody can keep items through a rebirth and cash them in after.
-        function isLocked(gear) { return !!gear && (gear.keep || gear.bound || gear.uid === state.heirloomUid); }
+        function isLocked(gear) { return !!gear && (gear.keep || gear.bound); }
         function sellPrice(item, gear) {
             if (isLocked(gear)) return 0;
             return Math.max(1, Math.round(baseValue(item, gear) * stats.sell));
@@ -1986,7 +2006,6 @@
                 const equipped = equippedUids.has(gear.uid);
                 const price = sellPrice(item, gear);
                 const sure = confirmSellUid === gear.uid;
-                const isHeir = gear.uid === state.heirloomUid;
                 return `
                     <div class="rounded-xl border-2 p-3 flex gap-3" style="border-color:${equipped ? r.color : '#1f2937'};background:linear-gradient(135deg, ${r.color}14, #0e1019)">
                         <div class="shrink-0 flex items-center">${itemIcon(item, 56)}</div>
@@ -1998,9 +2017,8 @@
                                 </div>
                                 <div class="flex flex-col items-end gap-1 shrink-0">
                                     ${equipped ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded" style="background:${r.color};color:#000">Equipped</span>` : ''}
-                                    ${isHeir ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-orange-500 text-black flex items-center gap-0.5"><i data-lucide="crown" class="w-2.5 h-2.5"></i>Heirloom${gear.empower ? ' +' + gear.empower : ''}</span>` : ''}
                                     ${gear.keep ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-purple-500 text-white">Keep</span>` : ''}
-                                    ${gear.bound && !isHeir ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded border border-purple-500 text-purple-300" title="Survived a rebirth. Sells for $0.">Bound</span>` : ''}
+                                    ${gear.bound ? `<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded border border-purple-500 text-purple-300" title="Survived a rebirth. Sells for $0.">Bound</span>` : ''}
                                 </div>
                             </div>
                             <div class="space-y-1 mt-1.5">${perkLines(gear, false)}</div>
@@ -2008,15 +2026,11 @@
                                 ${equipped
                                     ? `<button onclick="unequip('${item.slot}')" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border border-gray-700 text-gray-400 hover:bg-gray-800">Unequip</button>`
                                     : `<button onclick="equipGear(${gear.uid})" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border border-blue-600 text-blue-400 bg-blue-900/20 hover:bg-blue-900/40">Equip</button>
-                                       ${isHeir ? '' : `<button onclick="sellGear(${gear.uid})" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border ${sure ? 'border-red-500 text-white bg-red-600 hover:bg-red-500' : 'border-yellow-700 text-yellow-400 bg-yellow-900/10 hover:bg-yellow-900/30'}">${sure ? 'Sure? $' + formatNumber(price) : 'Sell $' + formatNumber(price)}</button>`}`}
-                                ${isHeir ? '' : `<button onclick="toggleKeep(${gear.uid})" title="${gear.keep ? 'Stop keeping' : 'Keep through rebirth (sells for $0)'}"
+                                       ${`<button onclick="sellGear(${gear.uid})" class="flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase border ${sure ? 'border-red-500 text-white bg-red-600 hover:bg-red-500' : 'border-yellow-700 text-yellow-400 bg-yellow-900/10 hover:bg-yellow-900/30'}">${sure ? 'Sure? $' + formatNumber(price) : 'Sell $' + formatNumber(price)}</button>`}`}
+                                ${`<button onclick="toggleKeep(${gear.uid})" title="${gear.keep ? 'Stop keeping' : 'Keep through rebirth (sells for $0)'}"
                                     class="px-2 py-1.5 rounded-md border ${gear.keep ? 'border-purple-500 bg-purple-600 text-white' : 'border-gray-700 text-gray-500 hover:text-purple-300 hover:border-purple-600'}">
                                     <i data-lucide="${gear.keep ? 'lock' : 'lock-open'}" class="w-3.5 h-3.5"></i>
                                 </button>`}
-                                ${shardLevel('heirloom') && !isHeir ? `<button onclick="setHeirloom(${gear.uid})" title="Make this your Heirloom (kept through every ascension)"
-                                    class="px-2 py-1.5 rounded-md border border-gray-700 text-gray-500 hover:text-orange-300 hover:border-orange-500">
-                                    <i data-lucide="crown" class="w-3.5 h-3.5"></i>
-                                </button>` : ''}
                             </div>
                         </div>
                     </div>`;
@@ -2068,7 +2082,7 @@
 
         // Selling gear takes two clicks so a great roll isn't lost by accident.
         function sellGear(uid) {
-            if (Object.values(state.equipped).includes(uid) || uid === state.heirloomUid) return;
+            if (Object.values(state.equipped).includes(uid)) return;
             if (confirmSellUid !== uid) {
                 confirmSellUid = uid;
                 rerenderSidebar();
@@ -2212,7 +2226,6 @@
         }
 
         function shardCost(u) { return Math.ceil(u.baseCost * Math.pow(u.costMult, shardLevel(u.id))); }
-        function empowerCost(gear) { return Math.ceil(HEIRLOOM_EMPOWER_BASE * Math.pow(HEIRLOOM_EMPOWER_MULT, gear.empower || 0)); }
 
         function renderRebirthTab(container) {
             const cost = rebirthCost();
@@ -2220,7 +2233,6 @@
             const ready = state.credits >= cost;
             const ascending = canAscend();
             const kept = state.gear.filter(g => g.keep);
-            const heir = heirloomGear();
             const nextCrate = CRATES.find(c => c.ascension === (state.ascensions || 0) + 1);
 
             const keptList = kept.length
@@ -2293,43 +2305,8 @@
                 ? 'Rebirths, RP, rebirth upgrades, ALL locked gear, credits, tokens, shop upgrades' + (shardLevel('core') ? ' (token ones kept)' : '') + ', loot bag'
                 : 'Credits, tokens, shop upgrades' + (permLevel('memory') ? ' (token ones kept)' : '') + ', loot bag, unlocked gear';
             const keeps = ascending
-                ? 'Shards, shard upgrades, your Heirloom, decks, settings, stats'
-                : 'RP, rebirth upgrades, locked gear, Heirloom, shards, settings, stats';
-
-            // Heirloom panel (once the slot is bought)
-            let heirloomPanel = '';
-            if (shardLevel('heirloom')) {
-                if (!heir) {
-                    heirloomPanel = `<div class="p-3 rounded-xl border-2 border-dashed border-orange-800 bg-orange-950/20 text-[11px] text-orange-200 mb-6">
-                        No Heirloom picked yet. In the Gear tab, press the <i data-lucide="crown" class="w-3 h-3 inline"></i> crown on the item you want to keep forever.</div>`;
-                } else {
-                    const it = ITEMS[heir.id];
-                    const r = RARITY[it.rarity];
-                    const lvl = heir.empower || 0;
-                    const ec = empowerCost(heir);
-                    heirloomPanel = `
-                        <div class="rounded-xl border-2 p-3 mb-6" style="border-color:${r.color};background:linear-gradient(135deg, ${r.color}22, #0e1019)">
-                            <div class="flex gap-3">
-                                <div class="shrink-0">${itemIcon(it, 56)}</div>
-                                <div class="flex-1 min-w-0">
-                                    <div class="text-[9px] font-bold uppercase tracking-widest text-orange-300 flex items-center gap-1"><i data-lucide="crown" class="w-3 h-3"></i> Heirloom ${lvl ? '+' + lvl : ''}</div>
-                                    <div class="text-sm font-bold text-white truncate">${it.name}</div>
-                                    <div class="space-y-1 mt-1.5">${perkLines(heir, false)}</div>
-                                </div>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2 mt-3">
-                                <button onclick="empowerHeirloom()" ${lvl < HEIRLOOM_EMPOWER_MAX && state.shards >= ec ? '' : 'disabled'}
-                                    class="py-2 rounded-lg text-[10px] font-bold uppercase border ${lvl >= HEIRLOOM_EMPOWER_MAX ? 'border-gray-700 text-gray-500' : state.shards >= ec ? 'border-orange-500 text-orange-300 bg-orange-900/30 hover:bg-orange-900/50' : 'border-gray-800 text-gray-600 cursor-not-allowed'}">
-                                    ${lvl >= HEIRLOOM_EMPOWER_MAX ? 'Fully Empowered' : `Empower +10% (${ec} SH)`}
-                                </button>
-                                <button onclick="rerollHeirloom()" ${state.shards >= HEIRLOOM_REROLL_COST ? '' : 'disabled'}
-                                    class="py-2 rounded-lg text-[10px] font-bold uppercase border ${state.shards >= HEIRLOOM_REROLL_COST ? 'border-orange-500 text-orange-300 bg-orange-900/30 hover:bg-orange-900/50' : 'border-gray-800 text-gray-600 cursor-not-allowed'}">
-                                    Reroll Perks (${HEIRLOOM_REROLL_COST} SH)
-                                </button>
-                            </div>
-                        </div>`;
-                }
-            }
+                ? 'Shards, shard upgrades, decks, settings, stats'
+                : 'RP, rebirth upgrades, locked gear, shards, settings, stats';
 
             container.innerHTML = `
                 <div class="flex items-end justify-between mb-3 px-1">
@@ -2359,7 +2336,6 @@
 
                 ${sectionTitle('<span class="text-orange-400">Ascension Shop</span>', '<div class="text-[10px] text-gray-600">Kept forever</div>')}
                 ${!state.ascensions && !state.shards ? `<div class="text-[10px] text-gray-500 mb-3 px-1 leading-relaxed">Reach R${MAX_REBIRTHS}, then Ascend for Shards. Ascending wipes your rebirths and locked gear, but every ascension unlocks a brand new crate with the Ascended rarity.</div>` : ''}
-                ${heirloomPanel}
                 <div class="space-y-3 pb-8">${shardShop}</div>`;
         }
 
@@ -2399,7 +2375,6 @@
                 nextUid: state.nextUid,
                 shards: state.shards || 0,
                 shardPerms: state.shardPerms || {},
-                heirloomUid: state.heirloomUid,
                 ascensions: state.ascensions || 0
             };
         }
@@ -2407,16 +2382,14 @@
         function doRebirth() {
             if (spinning || answering || canAscend() || state.credits < rebirthCost()) return;
             const kept = state.gear.filter(g => g.keep);
-            const heir = heirloomGear();
             const reward = rebirthReward();
             const msg = `Rebirth to ${`A${state.ascensions || 0} R${state.rebirths + 1}`} for +${reward} RP?\n\n` +
                         `You lose your credits, tokens, shop upgrades, loot bag and any gear that isn't locked.\n` +
-                        `Locked gear kept: ${kept.length ? kept.map(g => ITEMS[g.id].name).join(', ') : 'none'}` +
-                        (heir ? `\nHeirloom kept: ${ITEMS[heir.id].name}` : '');
+                        `Locked gear kept: ${kept.length ? kept.map(g => ITEMS[g.id].name).join(', ') : 'none'}`;
             if (!confirm(msg)) return;
             if (miner.active) stopMiner('IDLE');
 
-            const survivors = state.gear.filter(g => g.keep || g.uid === state.heirloomUid);
+            const survivors = state.gear.filter(g => g.keep);
             const fresh = defaultState();
             const next = {
                 ...fresh,
@@ -2448,14 +2421,12 @@
 
         function doAscend() {
             if (spinning || answering || !canAscend() || state.credits < rebirthCost()) return;
-            const heir = heirloomGear();
             const reward = shardReward();
-            const lockedNames = state.gear.filter(g => (g.keep || g.bound) && g.uid !== state.heirloomUid).map(g => ITEMS[g.id].name);
+            const lockedNames = state.gear.filter(g => g.keep || g.bound).map(g => ITEMS[g.id].name);
             const nextCrate = CRATES.find(c => c.ascension === (state.ascensions || 0) + 1);
             const msg = `ASCEND to A${(state.ascensions || 0) + 1} R0 for +${reward} Shards?\n\n` +
                         `You lose: your rebirths, RP, rebirth upgrades, ALL locked gear, credits, tokens, shop upgrades and loot bag.\n` +
                         (lockedNames.length ? `Locked gear that will be GONE: ${lockedNames.join(', ')}\n` : '') +
-                        (heir ? `Your Heirloom stays: ${ITEMS[heir.id].name}\n` : '') +
                         (nextCrate ? `\nUnlocks: ${nextCrate.name}` : '');
             if (!confirm(msg)) return;
             if (miner.active) stopMiner('IDLE');
@@ -2470,16 +2441,11 @@
                 stats: { ...state.stats, ascensions: (state.stats.ascensions || 0) + 1 },
                 progressAt: new Date().toISOString(),
                 activeTab: 'rebirth',
-                gear: heir ? [{ ...heir, keep: false, bound: true }] : [],
-                heirloomUid: heir ? heir.uid : null
+                gear: []
             };
             if (shardLevel('core')) {
                 next.upgrades.multi = upgradeLevel('multi');
                 next.upgrades.speed = upgradeLevel('speed');
-            }
-            if (heir) {
-                const slot = ITEMS[heir.id].slot;
-                if (state.equipped[slot] === heir.uid) next.equipped[slot] = heir.uid;
             }
             state = next;
             selected.clear();
@@ -2487,49 +2453,6 @@
             Online.flush();   // update the leaderboard right away
             refreshAll();
             flashScreen('flash-ascended');
-        }
-
-        // ---- Heirloom ----
-        function setHeirloom(uid) {
-            if (!shardLevel('heirloom')) return;
-            const gear = state.gear.find(g => g.uid === uid);
-            if (!gear || uid === state.heirloomUid) return;
-            const old = heirloomGear();
-            const msg = `Make ${ITEMS[gear.id].name} your Heirloom? It survives every ascension, sells for $0, and can be upgraded with shards.` +
-                        (old ? `\n\n${ITEMS[old.id].name} stops being your Heirloom and will be lost next time you Ascend.` : '');
-            if (!confirm(msg)) return;
-            gear.keep = false;   // the Heirloom doesn't use a keep slot
-            state.heirloomUid = uid;
-            confirmSellUid = null;
-            recalcStats();
-            saveGame();
-            rerenderSidebar();
-        }
-
-        function empowerHeirloom() {
-            const heir = heirloomGear();
-            if (!heir || (heir.empower || 0) >= HEIRLOOM_EMPOWER_MAX) return;
-            const cost = empowerCost(heir);
-            if (state.shards < cost) return;
-            state.shards -= cost;
-            heir.empower = (heir.empower || 0) + 1;
-            recalcStats();
-            saveGame();
-            updateHUD();
-            rerenderSidebar();
-        }
-
-        function rerollHeirloom() {
-            const heir = heirloomGear();
-            if (!heir || state.shards < HEIRLOOM_REROLL_COST) return;
-            if (!confirm(`Reroll all perks on ${ITEMS[heir.id].name} for ${HEIRLOOM_REROLL_COST} Shards? The new rolls could be better or worse. Empower levels are kept.`)) return;
-            state.shards -= HEIRLOOM_REROLL_COST;
-            heir.perks = rollGear(ITEMS[heir.id]).perks;
-            state.nextUid--;   // rollGear handed out a uid we don't use
-            recalcStats();
-            saveGame();
-            updateHUD();
-            rerenderSidebar();
         }
 
         // =====================================================================

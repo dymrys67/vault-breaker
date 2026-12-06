@@ -1,0 +1,28 @@
+{
+  "version": "0.067",
+  "credits": 5000000000,
+  "tokens": 1200,
+  "activeTab": "crates",
+  "activeCrate": "ascendant",
+  "hp": 220,
+  "upgrades": { "power": 30, "luck": 6, "multi": 9, "speed": 5 },
+  "stats": { "opened": 52000, "earned": 9000000000, "bestCombo": 41 },
+  "loot": [],
+  "gear": [
+    { "uid": 5, "id": "phoenix_butterfly", "perks": [ { "stat": "dmg", "v": 240, "q": 1 }, { "stat": "sell", "v": 160, "q": 1 } ], "empower": 2, "bound": true },
+    { "uid": 6, "id": "solar_gloves", "perks": [ { "stat": "luck", "v": 1, "q": 1 } ], "keep": true, "bound": true },
+    { "uid": 7, "id": "phoenix_pistol", "perks": [ { "stat": "dshot", "v": 40, "q": 0 } ] }
+  ],
+  "equipped": { "knife": 5, "gloves": 6, "pistol": 7, "charm": null },
+  "nextUid": 8,
+  "rebirths": 5,
+  "ascensions": 1,
+  "shards": 12,
+  "shardPerms": { "edge": 2, "fate": 1, "core": 1, "heirloom": 1 },
+  "heirloomUid": 5,
+  "progressAt": "2026-12-05T04:15:16.276Z",
+  "rp": 4,
+  "perms": { "power": 3, "luck": 2, "memory": 1 },
+  "study": { "enabled": false, "decks": [], "activeDeckId": null, "answered": 10, "correct": 9 },
+  "settings": { "autoSell": { "common": true, "uncommon": true }, "openAmount": {} }
+}

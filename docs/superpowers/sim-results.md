@@ -45,3 +45,31 @@ Settings:
 | Sell + luck + damage (`p3stat` 0.0035) | about 1 in 285 (target 1 in 200 to 1 in 400) |
 | Same, with every line at q >= 0.7 (`p3statGood` 0.00001) | about 1 in 100,000 (target 1 in 10,000 or rarer) |
 | 4 lines, every stat | about 1 in 1000 |
+
+## Task 4: economy soft caps (World 1, played at A1)
+
+Settings:
+- `CRATE_PROFIT` stays at 1.18.
+- `SELL_CAP` 0.35 and `LUCK_CAP` 0.35. Each is a soft cap: effective = cap * (1 - e^(-raw/cap)).
+- `DSHOT_CAP` goes from 75 to 25.
+
+| Scenario | First run | Later rebirths | Whole ascension | Easy share |
+|---|---|---|---|---|
+| hard, empty | 0.84 h | 1.22 h | 5.21 h | 0 |
+| hard, great (World 1 lines, q 0.8) | 0.22 h | 0.47 h | 2.02 h | 0.01 |
+| fresh A0 player, normal | 6.32 h | - | - | - |
+
+**Great build vs empty build:** 2.6x (target 2-3x). In v0.067 it was 8x.
+
+**Fresh player:** 6.32 h, against 6.45 h for v0.067 under the same bot.
+
+Settings tried along the way (whole ascension for empty / great):
+
+| Profit, sell cap, luck cap, Double Shot cap | Empty / great | Ratio |
+|---|---|---|
+| 1.18, 1.5, 1.5, 75 | 3.44 / 0.67 h | 5.1x |
+| 1.05, 1.0, 1.0, 75 | 5.19 / 0.87 h | 6.0x |
+| 1.18, 0.4, 0.4, 30 | 5.25 / 1.69 h | 3.1x |
+| 1.12, 0.5, 0.5, 25 | 4.93 / 1.66 h | 3.0x |
+
+With profit 1.15 instead of 1.18, a fresh player's first run was 8.3 h. That was too slow.

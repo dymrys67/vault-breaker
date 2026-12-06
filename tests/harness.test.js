@@ -20,6 +20,13 @@ test('two loads are isolated', () => {
     assert.strictEqual(b.run('state.credits'), 0);
 });
 
+test('every tab renders', () => {
+    const g = loadGame();
+    g.run(`applySave(${require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'v0067-save.json'), 'utf8')})`);
+    const tabs = g.run('TABS.map(t => t.id)');
+    for (const id of tabs) g.run(`refreshAll(); switchTab(${JSON.stringify(id)});`);
+});
+
 test('rollGear works', () => {
     const g = loadGame();
     assert.ok(g.run('recalcStats(); rollGear(ITEMS.graffiti_butterfly).perks.length') >= 1);

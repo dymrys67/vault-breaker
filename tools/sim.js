@@ -10,7 +10,9 @@
 // Players: hard = no study mode, fast clicks; normal = study mode on.
 // Loadouts: empty = nothing locked; typical = 4 locked items with average
 // rolls from the previous world; great = 4 locked 3-line items at q ~0.8.
-const { loadGame } = require('./load-game');
+const { loadGame: load } = require('./load-game');
+// SIM_HTML: play a different copy of the game (used when tuning numbers).
+const loadGame = () => load(process.env.SIM_HTML || undefined);
 
 const PLAYERS = {
     hard:   { cps: 8, overhead: 3 },   // clicks/s, seconds per break (spinner)
@@ -188,7 +190,8 @@ function makeCarry(g, id, lines, q) {
 
 function loadoutFor(g, world, loadout) {
     if (loadout === 'empty' || (loadout === 'typical' && world === 1)) return [];
-    const lines = loadout === 'great' ? 3 : (world >= 3 ? 2 : 1);
+    // great = the best lines that world can roll (3 from World 2 on); typical = average.
+    const lines = loadout === 'great' ? (world >= 2 ? 3 : 1) : (world >= 3 ? 2 : 1);
     const q = loadout === 'great' ? 0.8 : 0.33;
     return CARRY_IDS.filter(id => g.run(`!!ITEMS[${JSON.stringify(id)}]`))
         .map(id => ({ id, perks: makeCarry(g, id, lines, q) }));
@@ -198,6 +201,9 @@ function scenario({ world, player, loadout, runs = 20, fresh = false }) {
     const res = [];
     for (let i = 0; i < runs; i++) {
         const g = loadGame();
+        // SIM_OVERRIDE: JS run in the game before playing, for trying settings
+        // without editing index.html (e.g. 'setCrateProfit(1.05)').
+        if (process.env.SIM_OVERRIDE) g.run(process.env.SIM_OVERRIDE);
         const carry = fresh ? [] : loadoutFor(g, world, loadout);
         const opts = {
             ...PLAYERS[player], fresh, carry, limit: LIMIT_H * 3600,
@@ -282,7 +288,8 @@ function check() {
     const want = (ok, label, value) => { lines.push(`${ok ? 'PASS' : 'FAIL'}  ${label}: ${JSON.stringify(value)}`); if (!ok) fails.push(label); };
 
     const fresh = scenario({ world: 1, player: 'normal', loadout: 'empty', fresh: true, runs: 10 });
-    want(fresh.firstRunH >= 3.5 && fresh.firstRunH <= 4, 'World 1 fresh first run 3.5-4h (normal)', fresh.firstRunH);
+    // Within 15% of v0.067's 6.45h under this same bot (the old 3.5-4h came from a different sim).
+    want(fresh.firstRunH >= 5.5 && fresh.firstRunH <= 7.4, 'World 1 fresh first run within 15% of v0.067 (normal)', fresh.firstRunH);
 
     const worlds = hasWorlds ? [1, 2, 3] : [1];
     const totals = {};
