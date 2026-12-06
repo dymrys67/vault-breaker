@@ -141,3 +141,19 @@ Study mode on (normal player), typical carry:
 | 1 (A1) | 3.69 h | 1.1 h | 7.99 h |
 | 2 | 1.23 h | 1.35 h | 6.46 h |
 | 3 | 1.49 h | 1.67 h | 8.23 h |
+
+## Task 9: reflections (`node tools/sim.js --reflect`)
+
+**Settings:**
+- `REFLECT_COST` is 20 Mirror Dust.
+- `REFUND_RATE` is 0.25. Refunds are weighted by line: sell 4, luck 3, Double Shot 2, damage 1. Each line counts by its roll quality, times a rarity factor (0.5 for Legendary up to 2.5 for Ascended), times 1 + 0.15 per star.
+- `DUST_DROP_CHANCE` is 0.006 per item opened in World 3+. Each drop gives 1 + the crate's rung + 0-2 dust.
+- `WARD_DROP_CHANCE` is 0.00015.
+- The odds use the spec's starting table, with straight lines between the rows: bless/curse/shatter is 80/18/2 at 0 stars, 45/40/15 at 5 stars and 25/45/30 at 9 stars.
+
+| Measure | Result |
+|---|---|
+| Junk farming (reflect an average Legendary once) | -19.9 dust per try. Only a shatter refunds anything, and junk gets back 3 of 20. |
+| Reflect one item until 5 stars or a shatter | reaches 5 stars 58% of the time |
+| Dust from one World 3 playthrough (hard, typical, R0 to R5) | 250-445, which pays for 12-22 reflections |
+| Wards from one World 3 playthrough | 0-2 |

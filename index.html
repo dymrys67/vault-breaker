@@ -257,6 +257,7 @@
                 <!-- Pull animations draw here, on top of the rows -->
                 <div id="spin-fx" class="absolute inset-0 pointer-events-none overflow-hidden z-30"></div>
                 <div id="spin-banner" class="hidden absolute bottom-7 left-1/2 z-40 pointer-events-none whitespace-nowrap font-orbitron font-black text-3xl tracking-[0.25em] uppercase"></div>
+                <div id="spin-drop" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none whitespace-nowrap font-orbitron font-black text-sm tracking-[0.2em] uppercase text-violet-200" style="text-shadow:0 0 12px #c4b5fd"></div>
                 <!-- OKAY button: only for special pulls, placed away from the crate on purpose -->
                 <button id="btn-okay" class="hidden z-40 absolute bottom-6 right-6 px-10 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-black rounded-full uppercase tracking-[0.3em] font-orbitron shadow-[0_0_30px_rgba(234,179,8,0.5)] transition-all">
                     Okay
@@ -457,10 +458,10 @@
         //  PERKS  (only on Legendary+ gear; every roll is random)
         // ---------------------------------------------------------------------
         const PERKS = {
-            dmg:  { name: 'Click Damage', fmt: v => '+' + v + '%' },
-            luck: { name: 'Luck',         fmt: v => '+' + v.toFixed(2) },
+            dmg:  { name: 'Click Damage', fmt: v => (v < 0 ? '' : '+') + v + '%' },
+            luck: { name: 'Luck',         fmt: v => (v < 0 ? '' : '+') + v.toFixed(2) },
             dshot: { name: 'Double Shot', fmt: v => v + '%' },
-            sell: { name: 'Sell Value',   fmt: v => '+' + v + '%' }
+            sell: { name: 'Sell Value',   fmt: v => (v < 0 ? '' : '+') + v + '%' }
         };
         // [min, max] roll for each perk at each rarity
         const PERK_RANGES = {
@@ -868,6 +869,22 @@
         const SELL_CAP = 0.45;   // total sell bonus tops out below +45%
         const LUCK_CAP = 0.45;   // total luck bonus tops out below +0.45
 
+        // ---------------------------------------------------------------------
+        //  REFLECTIONS  (World 3+): spend Mirror Dust to bless, curse or shatter
+        //  a Legendary+ item. Each bless adds a star; more stars = more risk.
+        // ---------------------------------------------------------------------
+        const REFLECT_ODDS = {          // stars: [bless, curse, shatter], straight lines in between
+            0: [0.80, 0.18, 0.02],
+            5: [0.45, 0.40, 0.15],
+            9: [0.25, 0.45, 0.30]
+        };
+        const MAX_STARS = 10;           // a 10-star item can't be reflected again
+        const REFLECT_COST = 20;        // Mirror Dust per reflection
+        const REFUND_RATE = 0.25;       // shatter refund scale (junk gets back far less than the cost)
+        const STAT_WORTH = { sell: 4, luck: 3, dshot: 2, dmg: 1 };   // what a line is worth when it shatters
+        const DUST_DROP_CHANCE = 0.006; // per item opened in World 3+ (~18 reflections per World 3 playthrough)
+        const WARD_DROP_CHANCE = 0.00015;
+
         // Miner (same numbers as the old game)
         const MINER_BASE = 0.5;
         const MINER_COMBO_BONUS = 0.05;
@@ -901,6 +918,8 @@
                 rebirths: 0,
                 ascensions: 0,
                 shards: 0,
+                dust: 0,                  // Mirror Dust (World 3+, lasts forever)
+                wards: 0,                 // stop one shatter each (World 3+, last forever)
                 shardPerms: {},           // shard upgrade levels (last forever)
                 migrations: { worlds1: true },   // one-time save upgrades already applied (new games need none)
                 progressAt: null,         // when this A#R# was reached (leaderboard tiebreak)
@@ -968,6 +987,7 @@
                 state.loot = (Array.isArray(state.loot) ? state.loot : []).filter(s => s && ITEMS[s.id] && s.count > 0);
                 if (typeof state.ascensions !== 'number') state.ascensions = 0;
                 if (typeof state.shards !== 'number' || isNaN(state.shards)) state.shards = 0;
+                ['dust', 'wards'].forEach(k => { if (typeof state[k] !== 'number' || !(state[k] >= 0)) state[k] = 0; });
                 if (state.rebirths > MAX_REBIRTHS) state.rebirths = MAX_REBIRTHS;   // old saves past R5 can Ascend right away
                 state.gear = (Array.isArray(state.gear) ? state.gear : []).filter(g => g && ITEMS[g.id] && Array.isArray(g.perks));
                 // Pistol rework: old Crit Chance rolls become Double Shot (same ranges, same quality).
@@ -1146,9 +1166,9 @@
             equippedGear().forEach(g => g.perks.forEach(p => { bonus[p.stat] += perkValue(g, p); }));
             stats = {
                 // Not rounded, so a +18% knife still counts at 1 base damage.
-                power: (1 + upgradeLevel('power')) * (1 + 0.2 * permLevel('power')) * (1 + 0.25 * shardLevel('edge')) * (1 + bonus.dmg / 100),
+                power: (1 + upgradeLevel('power')) * (1 + 0.2 * permLevel('power')) * (1 + 0.25 * shardLevel('edge')) * Math.max(0.1, 1 + bonus.dmg / 100),
                 luck: Math.max(0.5, 1 + softCap(upgradeLevel('luck') * 0.05 + permLevel('luck') * 0.05 + shardLevel('fate') * 0.1 + bonus.luck, LUCK_CAP)),
-                dshot: Math.min(DSHOT_CAP, bonus.dshot),
+                dshot: Math.max(0, Math.min(DSHOT_CAP, bonus.dshot)),
                 sell: Math.max(0.5, 1 + softCap(bonus.sell / 100 + 0.15 * shardLevel('golden'), SELL_CAP)),
                 bonus
             };
@@ -1248,6 +1268,109 @@
         function sellPrice(item, gear) {
             if (isLocked(gear)) return 0;
             return Math.max(1, Math.round(baseValue(item, gear) * stats.sell));
+        }
+
+        // ---- Reflections ----
+        function reflectOdds(stars) {
+            const keys = Object.keys(REFLECT_ODDS).map(Number).sort((a, b) => a - b);
+            const s = Math.max(0, Math.min(stars || 0, keys[keys.length - 1]));
+            let lo = keys[0], hi = keys[keys.length - 1];
+            keys.forEach(k => { if (k <= s) lo = k; });
+            keys.slice().reverse().forEach(k => { if (k >= s) hi = k; });
+            const t = hi === lo ? 0 : (s - lo) / (hi - lo);
+            const [b, c, x] = REFLECT_ODDS[lo].map((v, i) => v + (REFLECT_ODDS[hi][i] - v) * t);
+            return { bless: b, curse: c, shatter: x };
+        }
+        // A line's [lo, hi] roll range (a knife's main line is 1.5x).
+        function perkRange(gear, stat) {
+            const item = ITEMS[gear.id];
+            const [lo, hi] = PERK_RANGES[item.rarity][stat];
+            const mult = item.slot === 'knife' && stat === SLOT_PERK.knife ? KNIFE_PERK_MULT : 1;
+            return [lo * mult, hi * mult];
+        }
+        const roundPerk = (stat, v) => stat === 'luck' ? Math.round(v * 100) / 100 : Math.round(v * 10) / 10;
+        const randBetween = (a, b) => a + (b - a) * Math.random();
+        function canReflect(gear) {
+            return !!gear && currentWorld() >= 3 && isCool(ITEMS[gear.id]) && (gear.stars || 0) < MAX_STARS;
+        }
+        function blessGear(gear) {
+            const curse = gear.perks.findIndex(p => p.cursed);
+            if (curse >= 0) gear.perks.splice(curse, 1);          // a bless lifts a curse first
+            else {
+                const lines = gear.perks.filter(p => !p.cursed);
+                const p = lines[Math.floor(Math.random() * lines.length)];
+                const [lo, hi] = perkRange(gear, p.stat);
+                const step = randBetween(0.05, 0.10);           // can go past MAXED
+                p.v = roundPerk(p.stat, p.v + step * (hi - lo));
+                p.q = p.q + step;
+            }
+            gear.stars = (gear.stars || 0) + 1;
+        }
+        function curseGear(gear) {
+            const cursed = gear.perks.filter(p => p.cursed).map(p => p.stat);
+            const free = Object.keys(PERKS).filter(st => !cursed.includes(st));
+            const lines = gear.perks.filter(p => !p.cursed);
+            if (free.length && (Math.random() < 0.5 || !lines.length)) {
+                const stat = free[Math.floor(Math.random() * free.length)];
+                const hi = PERK_RANGES[ITEMS[gear.id].rarity][stat][1];
+                gear.perks.push({ stat, v: -roundPerk(stat, randBetween(0.10, 0.30) * hi), q: 0, cursed: true });
+            } else if (lines.length) {
+                const p = lines[Math.floor(Math.random() * lines.length)];
+                const [lo, hi] = perkRange(gear, p.stat);
+                const step = randBetween(0.10, 0.20);
+                p.v = Math.max(0, roundPerk(p.stat, p.v - step * (hi - lo)));
+                p.q = Math.max(0, p.q - step);
+            }
+        }
+        // Mirror Dust back when an item shatters: sell lines count most, then luck,
+        // Double Shot, damage; better rolls, rarity and stars count too. Curses count 0.
+        function shatterRefund(gear) {
+            const item = ITEMS[gear.id];
+            const worth = gear.perks.filter(p => !p.cursed)
+                .reduce((sum, p) => sum + STAT_WORTH[p.stat] * Math.max(0, p.q), 0);
+            const rarity = (1 + RARITY[item.rarity].rank - RARITY.legendary.rank) * 0.5;
+            return Math.floor(REFLECT_COST * REFUND_RATE * worth * rarity * (1 + 0.15 * (gear.stars || 0)));
+        }
+        // Returns 'bless' | 'curse' | 'shatter' | 'warded', or null if nothing happened.
+        function reflectGear(uid) {
+            if (spinning || answering) return null;
+            const gear = state.gear.find(g => g.uid === uid);
+            if (!canReflect(gear) || (state.dust || 0) < REFLECT_COST) return null;
+            const odds = reflectOdds(gear.stars || 0);
+            const pct = x => Math.round(x * 100) + '%';
+            const ward = (state.wards || 0) > 0;
+            const msg = `Reflect ${ITEMS[gear.id].name} for ${REFLECT_COST} Mirror Dust?\n\n` +
+                        `Bless ${pct(odds.bless)}  /  Curse ${pct(odds.curse)}  /  Shatter ${pct(odds.shatter)}\n` +
+                        (ward ? `A Ward will stop a shatter (you have ${state.wards}).` : 'No Ward: a shatter destroys the item.');
+            if (!confirm(msg)) return null;
+            state.dust -= REFLECT_COST;
+            const r = Math.random();
+            let result;
+            if (r < odds.bless) { blessGear(gear); result = 'bless'; }
+            else if (r < odds.bless + odds.curse) { curseGear(gear); result = 'curse'; }
+            else if (ward) { state.wards--; result = 'warded'; }
+            else {
+                state.dust += shatterRefund(gear);
+                state.gear = state.gear.filter(g => g.uid !== uid);
+                Object.keys(state.equipped).forEach(slot => { if (state.equipped[slot] === uid) state.equipped[slot] = null; });
+                result = 'shatter';
+            }
+            recalcStats();
+            saveGame();
+            return result;
+        }
+        // World 3+: rare Mirror Dust (more from pricier crates) and very rare Wards.
+        function dropExtras(crate) {
+            const got = { dust: 0, wards: 0 };
+            if (currentWorld() < 3) return got;
+            if (Math.random() < DUST_DROP_CHANCE) {
+                const rung = worldCrates().indexOf(crate);
+                got.dust = 1 + Math.max(0, rung) + Math.floor(Math.random() * 3);
+            }
+            if (Math.random() < WARD_DROP_CHANCE) got.wards = 1;
+            state.dust = (state.dust || 0) + got.dust;
+            state.wards = (state.wards || 0) + got.wards;
+            return got;
         }
 
         function addToBag(item) {
@@ -1491,8 +1614,11 @@
             // Roll everything now and save immediately, so closing the tab
             // mid-spin loses nothing. The header catches up after the spin.
             const results = [];
+            const extras = { dust: 0, wards: 0 };
             let winnings = 0;
             const take = () => {
+                const drop = dropExtras(crate);
+                extras.dust += drop.dust; extras.wards += drop.wards;
                 const item = rollItemDef(crate, stats.luck);
                 const gear = isCool(item) ? rollGear(item) : null;
                 // Auto-sell follows the rarity toggles for every item, knives included.
@@ -1513,6 +1639,7 @@
             state.stats.opened += count;
             state.stats.earned += winnings;
             state.hp = crate.hp;
+            results.extras = extras;
             saveGame();
 
             playSpin(crate, results);
@@ -1530,6 +1657,7 @@
             rowsBox.innerHTML = '';
             document.getElementById('spin-fx').innerHTML = '';
             document.getElementById('spin-banner').classList.add('hidden');
+            document.getElementById('spin-drop').classList.add('hidden');
             overlay.classList.remove('vb-screen-shake');
             okay.classList.add('hidden');
             overlay.style.opacity = '1';
@@ -1597,6 +1725,7 @@
             });
 
             await Promise.all(animations);
+            showDrops(results.extras);
 
             const specials = results.flatMap(res => [res, res.bonus]).filter(res => res && isSpecial(res.item));
             if (specials.length) {
@@ -1614,6 +1743,7 @@
             overlay.classList.add('hidden');
             document.getElementById('spin-fx').innerHTML = '';
             document.getElementById('spin-banner').classList.add('hidden');
+            document.getElementById('spin-drop').classList.add('hidden');
 
             spinning = false;
             updateHUD();
@@ -1770,6 +1900,15 @@
             const t = tile.getBoundingClientRect();
             const c = { x: t.left + t.width / 2 - box.left, y: t.top + t.height / 2 - box.top, size: t.width };
             if (TILE_FX[rarity]) TILE_FX[rarity](c, tile);
+        }
+
+        // World 3+: "+4 Mirror Dust" / "+1 Ward" over the spinner.
+        function showDrops(extras) {
+            if (!extras || (!extras.dust && !extras.wards)) return;
+            const el = document.getElementById('spin-drop');
+            el.innerHTML = [extras.dust ? `+${extras.dust} Mirror Dust` : '', extras.wards ? `+${extras.wards} Ward${extras.wards > 1 ? 's' : ''}!` : '']
+                .filter(Boolean).join(' &nbsp; ');
+            el.classList.remove('hidden');
         }
 
         function showBanner(r) {
@@ -2172,8 +2311,16 @@
 
         // ---- GEAR TAB (Legendary+ items with perks) ----
         function perkLines(gear, compact) {
-            return gear.perks.map(p => {
+            const stars = gear.stars ? `<div class="${compact ? 'text-[9px]' : 'text-[10px]'} font-black text-yellow-300 tracking-tight">${'&#9733;'.repeat(gear.stars)}</div>` : '';
+            return stars + gear.perks.map(p => {
                 const info = PERKS[p.stat];
+                if (p.cursed) {
+                    return `
+                    <div class="${compact ? 'text-[9px]' : 'text-[10px]'} flex justify-between gap-2">
+                        <span class="text-red-300"><span class="font-bold text-red-400">${info.fmt(perkValue(gear, p))}</span> ${info.name}</span>
+                        <span class="px-1 rounded bg-red-900 text-red-200 text-[8px] font-black">CURSED</span>
+                    </div>`;
+                }
                 const maxed = p.q >= 1;
                 const pct = Math.round(p.q * 100);
                 const barColor = maxed ? '#facc15' : p.q >= 0.75 ? '#4ade80' : p.q >= 0.4 ? '#60a5fa' : '#6b7280';
@@ -2183,7 +2330,7 @@
                             <span class="text-gray-300"><span class="font-bold text-white">${info.fmt(perkValue(gear, p))}</span> ${info.name}</span>
                             ${maxed ? '<span class="px-1 rounded bg-yellow-400 text-black text-[8px] font-black">MAXED</span>' : `<span class="font-mono text-gray-500">${pct}%</span>`}
                         </div>
-                        ${compact ? '' : `<div class="h-1 rounded-full bg-gray-900 mt-0.5 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${barColor}"></div></div>`}
+                        ${compact ? '' : `<div class="h-1 rounded-full bg-gray-900 mt-0.5 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, pct)}%;background:${barColor}"></div></div>`}
                     </div>`;
             }).join('');
         }
@@ -2599,6 +2746,8 @@
                 settings: state.settings,
                 nextUid: state.nextUid,
                 shards: state.shards || 0,
+                dust: state.dust || 0,
+                wards: state.wards || 0,
                 shardPerms: state.shardPerms || {},
                 lockSlots: keepSlots(),
                 migrations: state.migrations,
