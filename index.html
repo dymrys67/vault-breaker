@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vault Breaker Reformed v0.067</title>
+    <title>Vault Breaker Reformed v0.1</title>
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -153,7 +153,7 @@
                     VAULT BREAKER <span class="text-xs tracking-[0.3em]">REFORMED</span>
                 </h1>
                 <button onclick="toggleElement('modal-update-log', true)" class="text-[10px] font-bold text-white border border-white/20 bg-white/10 px-2 py-0.5 rounded tracking-wide shadow-[0_0_10px_rgba(255,255,255,0.1)] font-orbitron hover:bg-white/20 hover:scale-105 transition-all cursor-pointer">
-                    v0.067
+                    v0.1
                 </button>
                 <!-- Progress in player lingo: A1 R3 = ascension 1, rebirth 3 -->
                 <button onclick="switchTab('rebirth')" id="progress-badge" title="Ascension / Rebirth"
@@ -347,18 +347,67 @@
             <i data-lucide="x" class="absolute top-4 right-4 w-6 h-6 cursor-pointer text-gray-500 hover:text-white" onclick="toggleElement('modal-update-log', false)"></i>
 
             <div class="text-center mb-6">
-                <h2 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400 font-orbitron mb-2">PATCH NOTES 0.067</h2>
-                <div class="text-xs text-gray-500 font-mono uppercase tracking-widest">THE REFORM</div>
+                <h2 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400 font-orbitron mb-2">PATCH NOTES 0.1</h2>
+                <div class="text-xs text-gray-500 font-mono uppercase tracking-widest">THE WORLDS UPDATE</div>
             </div>
 
             <div class="space-y-4 text-sm text-gray-300 max-h-[60vh] overflow-y-auto custom-scrollbar pr-2">
+                <div class="bg-gray-900 p-3 rounded-lg border border-sky-700">
+                    <div class="font-bold text-sky-300 mb-1"><i data-lucide="globe" class="w-3 h-3 inline mr-1"></i> WORLDS</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Ascending now takes you to a new world. A2 is World 2: Frostbound. A3 is World 3: The Mirror Realm.</li>
+                        <li>Each world has its own crates, with about 1000x the money. Old-world crates are left behind.</li>
+                        <li>Every world is harder than the last: tougher crates, thinner payouts and pricier token upgrades.</li>
+                        <li>Shop prices and Head Start money grow with the world. World 4 is coming soon.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-cyan-800">
+                    <div class="font-bold text-cyan-300 mb-1"><i data-lucide="dices" class="w-3 h-3 inline mr-1"></i> MULTI-STAT ROLLS (WORLD 2+)</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>From World 2, Legendary+ items can roll extra stat lines. An item never gets the same stat twice.</li>
+                        <li>Some combos are much rarer than others. A knife with Sell + Luck + Damage is about 1 in 300.</li>
+                        <li>Rolls now lean low, and MAXED rolls are 0.5% (was 2%). A great roll really is great.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-violet-700">
+                    <div class="font-bold text-violet-300 mb-1"><i data-lucide="sparkles" class="w-3 h-3 inline mr-1"></i> REFLECTIONS (WORLD 3+)</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Spend Mirror Dust to Reflect a Legendary+ item: Bless, Curse or Shatter.</li>
+                        <li>Bless: one line gets better (it can go past MAXED) and the item gets a &#9733;. A bless lifts a curse first.</li>
+                        <li>Curse: a red cursed line, or one line goes down. Shatter: the item is gone, and you get some dust back.</li>
+                        <li>The more stars, the riskier it gets. A Ward stops one shatter.</li>
+                        <li>Dust and Wards drop rarely from World 3 crates, and you keep them forever.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-purple-700">
+                    <div class="font-bold text-purple-300 mb-1"><i data-lucide="lock" class="w-3 h-3 inline mr-1"></i> LOCKED GEAR IS FOREVER</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Locked gear now survives rebirths AND ascensions. It still sells for $0.</li>
+                        <li>Lock slots never go down once you have earned them.</li>
+                        <li>The Heirloom, Empower and Reroll are gone. Your heirloom is now a normal locked item, and every shard you spent on them was refunded.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-red-800">
+                    <div class="font-bold text-red-300 mb-1"><i data-lucide="alert-triangle" class="w-3 h-3 inline mr-1"></i> ONE-TIME ITEM NERF</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Every stat on items you already owned is now 10% of what it was (+160% sell is now +16%).</li>
+                        <li>New items roll normally. Old 100%+ items no longer carry the whole game.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-amber-700">
+                    <div class="font-bold text-amber-300 mb-1"><i data-lucide="scale" class="w-3 h-3 inline mr-1"></i> ECONOMY</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Sell value and luck bonuses now have diminishing returns: sell tops out under +45%, luck under +0.45.</li>
+                        <li>Double Shot caps at 25%. A great build makes you about 2-3x faster, not 18x.</li>
+                    </ul>
+                </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-orange-700">
                     <div class="font-bold text-orange-400 mb-1"><i data-lucide="flame" class="w-3 h-3 inline mr-1"></i> ASCENSION</div>
                     <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
-                        <li>Rebirths now cap at R5. Then you Ascend: A1 R0, A1 R1...</li>
-                        <li>Ascending wipes rebirths, RP, rebirth upgrades and ALL locked gear for Shards.</li>
-                        <li>Each ascension unlocks a new crate with the new Ascended rarity.</li>
-                        <li>Shards buy permanent upgrades and an Heirloom slot: keep one item forever and upgrade it.</li>
+                        <li>Rebirths cap at R5. Then you Ascend: A1 R0, A1 R1...</li>
+                        <li>Ascending wipes rebirths, RP, rebirth upgrades and unlocked gear for Shards.</li>
+                        <li>A1 unlocks the Ascendant Vault with the Ascended rarity. A2 and up are new worlds.</li>
+                        <li>Shards buy permanent upgrades.</li>
                     </ul>
                 </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-yellow-700">
@@ -437,10 +486,10 @@
 
     <script>
         // =====================================================================
-        //  VAULT BREAKER REFORMED  -  v0.067
+        //  VAULT BREAKER REFORMED  -  v0.1
         // =====================================================================
 
-        const VERSION = '0.067';
+        const VERSION = '0.1';
         const SAVE_KEY = 'vaultBreakerReformed_save';
 
         // =====================================================================

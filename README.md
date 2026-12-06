@@ -41,3 +41,22 @@ While they're empty, the site still works but just plays offline (no sign-in scr
 - A brand-new account uploads whatever progress that browser already had.
 - Players moving from the old downloaded file: open the download, Cfg -> Export Save Code, copy it,
   then on the website sign in -> Cfg -> Import Save Code.
+
+## Development (tests and balance sim)
+
+No build step. Everything runs on plain Node (v20+), with no installs.
+
+- `node --test tests/*.test.js` runs the unit tests. They load the real game script from `index.html` with a stubbed page, then check:
+  - rolls, the economy and the save migration;
+  - locked gear, worlds and reflections.
+- `node tools/sim.js --check` runs the balance simulator. A bot plays the real game code through every world and checks the design targets:
+  - run lengths;
+  - how short the easy stretch is;
+  - great vs empty gear;
+  - how rare god rolls are;
+  - that reflecting junk loses dust.
+
+  Other modes are `--world 2 --player hard --loadout typical`, `--fresh`, `--rarity` and `--reflect`. The results are in `docs/superpowers/sim-results.md`.
+- `node tools/check-ascii.js index.html` checks that the game file stays plain ASCII. Use HTML entities like `&#9733;` for symbols.
+- Each world's difficulty lives in `WORLDS` in `index.html`: `scale`, `hpMult`, `profit` and `tokenCost`. Re-run the sim after changing any of them.
+- The offline download is a byte-for-byte copy of `index.html`.
