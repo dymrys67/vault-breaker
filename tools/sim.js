@@ -188,7 +188,8 @@ function makeCarry(g, id, lines, q) {
 }
 
 function loadoutFor(g, world, loadout) {
-    if (loadout === 'empty' || (loadout === 'typical' && world === 1)) return [];
+    // An A1 player carries the gear they locked at A0 (locked gear survives ascending).
+    if (loadout === 'empty') return [];
     // great = the best lines that world can roll (3 from World 2 on); typical = average.
     const lines = loadout === 'great' ? (world >= 2 ? 3 : 1) : (world >= 3 ? 2 : 1);
     const q = loadout === 'great' ? 0.8 : 0.33;
@@ -310,6 +311,7 @@ function check() {
             want(r2(empty.totalH / typ.totalH) <= 3, `World ${w} empty <= 3x typical`, r2(empty.totalH / typ.totalH));
         }
     }
+    if (hasWorlds) want(totals[2] >= totals[1] * 1.1, 'World 2 at least 10% longer than World 1 (A1)', [totals[1], totals[2]]);
     if (hasWorlds) want(totals[3] >= totals[2] * 1.15, 'World 3 at least 15% longer than World 2', [totals[2], totals[3]]);
     if (hasWorlds) {
         const core = scenario({ world: 2, player: 'hard', loadout: 'typical', core: true, runs: 10 });

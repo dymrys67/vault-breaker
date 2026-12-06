@@ -57,3 +57,20 @@ test('ascend blocked while answering a study question', () => {
     const g = readyToAscend();
     assert.strictEqual(g.run('answering = true; doAscend(); state.ascensions'), 1);
 });
+
+test('ascend keeps only locked gear, never more than the lock slots', () => {
+    const g = loadGame();
+    g.run(`
+        state.ascensions = 1; state.rebirths = 5;
+        const ids = ['phoenix_butterfly', 'solar_gloves', 'phoenix_pistol', 'sunfire_charm'];
+        state.gear = [];
+        for (let i = 0; i < 4; i++) state.gear.push({ uid: i + 1, id: ids[i], perks: [{ stat: 'dmg', v: 1, q: 0.1 }], keep: true, bound: true });
+        for (let i = 0; i < 3; i++) state.gear.push({ uid: i + 5, id: ids[i], perks: [{ stat: 'dmg', v: 1, q: 0.1 }], keep: false, bound: true });
+        state.nextUid = 8;
+        state.credits = rebirthCost();
+        doAscend();
+    `);
+    assert.strictEqual(g.run('state.ascensions'), 2);
+    assert.strictEqual(g.run('JSON.stringify(state.gear.map(x => x.uid))'), '[1,2,3,4]');
+    assert.ok(g.run('keptCount() <= keepSlots()'));
+});

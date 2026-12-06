@@ -157,3 +157,19 @@ Study mode on (normal player), typical carry:
 | Reflect one item until 5 stars or a shatter | reaches 5 stars 58% of the time |
 | Dust from one World 3 playthrough (hard, typical, R0 to R5) | 250-445, which pays for 12-22 reflections |
 | Wards from one World 3 playthrough | 0-2 |
+
+## Final review fix: realistic World 1 carry
+
+Locked gear now survives ascending, so an A1 player carries the gear they locked at A0. The sim's World 1 "typical" loadout now holds 1-line items at q 0.33. Before this fix it was empty.
+
+`--check` gained a new row: World 2 must take at least 10% longer than World 1.
+
+Whole-world time (hard player, typical carry):
+
+| World | Whole-world time |
+|---|---|
+| 1 (A1) | 1.84 h |
+| 2 | 3.72 h |
+| 3 | 4.52 h |
+
+All targets are met.

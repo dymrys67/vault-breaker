@@ -2993,7 +2993,7 @@
         function doAscend() {
             if (spinning || answering || !canAscend() || state.credits < rebirthCost()) return;
             const reward = shardReward();
-            const lockedNames = state.gear.filter(g => g.keep || g.bound).map(g => ITEMS[g.id].name);
+            const lockedNames = state.gear.filter(g => g.keep).map(g => ITEMS[g.id].name);
             const unlockText = ascendUnlockText();
             const worldBefore = currentWorld();
             const msg = `ASCEND to A${(state.ascensions || 0) + 1} R0 for +${reward} Shards?\n\n` +
@@ -3003,7 +3003,7 @@
             if (!confirm(msg)) return;
             if (miner.active) stopMiner('IDLE');
 
-            const survivors = state.gear.filter(g => g.keep || g.bound);
+            const survivors = state.gear.filter(g => g.keep);   // same as a rebirth: only gear in a lock slot
             const fresh = defaultState();
             const next = {
                 ...fresh,
