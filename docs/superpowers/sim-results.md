@@ -31,3 +31,17 @@ World 1, played at A1 with the World 1 shard upgrades (edge 2, fate 1, golden 1,
 **Great build vs empty build:** about 8x faster for both players (2.21 / 0.28 hard, 4.64 / 0.53 normal). The design target is 2-3x.
 
 The single-line World 1 rolls produce no sell + luck + damage knives at all (p3stat = 0).
+
+## Task 3: multi-stat rolls (World 2 knives, `node tools/sim.js --rarity --world 2`)
+
+Settings:
+- `LINE_ODDS` = [0.85, 0.14, 0.01]
+- `KNIFE_LINE_ODDS` = [0.899, 0.10, 0.001]
+- `EXTRA_STAT_WEIGHT` = { dmg 8, dshot 4, luck 1, sell 0.3 }
+- Quality q = r^2, and the top 0.5% of rolls snap to MAXED.
+
+| Knife | Odds |
+|---|---|
+| Sell + luck + damage (`p3stat` 0.0035) | about 1 in 285 (target 1 in 200 to 1 in 400) |
+| Same, with every line at q >= 0.7 (`p3statGood` 0.00001) | about 1 in 100,000 (target 1 in 10,000 or rarer) |
+| 4 lines, every stat | about 1 in 1000 |

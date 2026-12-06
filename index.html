@@ -472,7 +472,19 @@
         const SLOT_PERK = { knife: 'dmg', gloves: 'luck', pistol: 'dshot', charm: 'sell' };
         const KNIFE_PERK_MULT = 1.5;   // knives roll a 1.5x bigger main perk...
         const KNIFE_BONUS_PERKS = ['luck', 'dshot', 'sell'];  // ...plus one of these
-        const MAXED_AT = 0.98;         // top 2% of rolls snap to the max and say MAXED
+        // Roll quality leans low: q = r^2, so most rolls land in the bottom third.
+        // A tiny slice snaps straight to MAXED.
+        const ROLL_MAXED_CHANCE = 0.005;
+        // World 2+: chance of 0 / 1 / 2 EXTRA stat lines on top of an item's normal ones.
+        const LINE_ODDS = [0.85, 0.14, 0.01];
+        // Knives already have 2 lines, so their extras are rarer: a 4-line knife
+        // (every stat) is about 1 in 1000.
+        const KNIFE_LINE_ODDS = [0.899, 0.10, 0.001];
+        // Which stat an extra line (or a knife's bonus line) rolls. Sell is the rarest.
+        // Never repeats a stat the item already has.
+        const EXTRA_STAT_WEIGHT = { dmg: 8, dshot: 4, luck: 1, sell: 0.3 };
+        // Until Worlds exist, every ascension past the first counts as its own world.
+        function currentWorld() { return Math.max(1, Math.min(3, state.ascensions || 0)); }
         // Double Shot: % chance each crate drops a bonus second item.
         const DSHOT_CAP = 75;
 
@@ -969,23 +981,44 @@
         }
 
         function rollPerk(stat, [lo, hi]) {
-            let q = Math.random();
-            if (q >= MAXED_AT) q = 1;
+            const r = Math.random();
+            const q = r >= 1 - ROLL_MAXED_CHANCE ? 1 : r * r;
             const raw = lo + (hi - lo) * q;
             const v = stat === 'luck' ? Math.round(raw * 100) / 100 : Math.round(raw * 10) / 10;
             return { stat, v, q };
         }
 
-        function rollGear(item) {
+        // Pick a stat by EXTRA_STAT_WEIGHT from the ones allowed and not already used.
+        function pickExtraStat(allowed, used) {
+            const opts = allowed.filter(s => !used.includes(s));
+            const total = opts.reduce((a, s) => a + EXTRA_STAT_WEIGHT[s], 0);
+            let roll = Math.random() * total;
+            for (const s of opts) { roll -= EXTRA_STAT_WEIGHT[s]; if (roll < 0) return s; }
+            return opts[opts.length - 1];
+        }
+
+        function rollExtraLines(odds) {
+            const r = Math.random();
+            return r < odds[0] ? 0 : r < odds[0] + odds[1] ? 1 : 2;
+        }
+
+        function rollGear(item, world = currentWorld()) {
             const ranges = PERK_RANGES[item.rarity];
             const main = SLOT_PERK[item.slot];
             const perks = [];
+            const used = () => perks.map(p => p.stat);
             if (item.slot === 'knife') {
                 perks.push(rollPerk(main, ranges[main].map(x => x * KNIFE_PERK_MULT)));
-                const bonus = pick(KNIFE_BONUS_PERKS);
+                const bonus = pickExtraStat(KNIFE_BONUS_PERKS, used());
                 perks.push(rollPerk(bonus, ranges[bonus]));
             } else {
                 perks.push(rollPerk(main, ranges[main]));
+            }
+            // World 2+: rare extra lines, never a stat the item already has.
+            const extra = world >= 2 ? rollExtraLines(item.slot === 'knife' ? KNIFE_LINE_ODDS : LINE_ODDS) : 0;
+            for (let i = 0; i < extra; i++) {
+                const stat = pickExtraStat(Object.keys(EXTRA_STAT_WEIGHT), used());
+                perks.push(rollPerk(stat, ranges[stat]));
             }
             return { uid: state.nextUid++, id: item.id, perks };
         }
