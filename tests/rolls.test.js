@@ -52,7 +52,8 @@ test('knife extra lines are rarer', () => {
     const rs = rolls(g, 100000, 2, "it => it.slot === 'knife'");
     const share = n => rs.filter(r => r.stats.length === n).length / rs.length;
     assert.ok(Math.abs(share(3) - 0.10) < 0.01, '3 lines ' + share(3));
-    assert.ok(share(4) > 0 && share(4) < 0.003, '4 lines ' + share(4));
+    // A 4-line knife would hold Luck, Double Shot and Sell together, which is never allowed.
+    assert.strictEqual(share(4), 0, '4 lines ' + share(4));
 });
 
 test('quality leans low', () => {
