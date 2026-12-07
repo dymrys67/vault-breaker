@@ -165,3 +165,15 @@ test('the new-world intro plays only when the world changes', () => {
     at(g, 1, 5); g.run('state.credits = rebirthCost(); doAscend();');
     assert.strictEqual(g.run('JSON.stringify(introFor)'), '[2]');
 });
+
+test('Eternal Core keeps half of Parallel Processing in a new world', () => {
+    const ascend = (asc, core) => {
+        const g = loadGame();   // fresh game each time (the new-world intro blocks a second ascend)
+        at(g, asc, 5);
+        g.run(`state.shardPerms = { core: ${core} }; state.upgrades = { multi: 9, speed: 5 }; state.credits = rebirthCost(); doAscend();`);
+        return JSON.parse(g.run('JSON.stringify(state.upgrades)'));
+    };
+    assert.deepStrictEqual(ascend(0, 1), { multi: 9, speed: 5 }, 'A0 -> A1 stays in World 1: all kept');
+    assert.deepStrictEqual(ascend(1, 1), { multi: 4, speed: 5 }, 'A1 -> A2 is a new world: half of multi kept');
+    assert.deepStrictEqual(ascend(1, 0), {}, 'no Eternal Core: everything resets');
+});
