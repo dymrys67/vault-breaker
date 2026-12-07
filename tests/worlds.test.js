@@ -166,7 +166,7 @@ test('the new-world intro plays only when the world changes', () => {
     assert.strictEqual(g.run('JSON.stringify(introFor)'), '[2]');
 });
 
-test('Eternal Core keeps half of Parallel Processing in a new world', () => {
+test('Eternal Core keeps a quarter of Parallel Processing (rounded down) in a new world', () => {
     const ascend = (asc, core) => {
         const g = loadGame();   // fresh game each time (the new-world intro blocks a second ascend)
         at(g, asc, 5);
@@ -174,6 +174,6 @@ test('Eternal Core keeps half of Parallel Processing in a new world', () => {
         return JSON.parse(g.run('JSON.stringify(state.upgrades)'));
     };
     assert.deepStrictEqual(ascend(0, 1), { multi: 9, speed: 5 }, 'A0 -> A1 stays in World 1: all kept');
-    assert.deepStrictEqual(ascend(1, 1), { multi: 4, speed: 5 }, 'A1 -> A2 is a new world: half of multi kept');
+    assert.deepStrictEqual(ascend(1, 1), { multi: 2, speed: 5 }, 'A1 -> A2 is a new world: a quarter of multi kept, rounded down');
     assert.deepStrictEqual(ascend(1, 0), {}, 'no Eternal Core: everything resets');
 });

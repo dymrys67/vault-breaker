@@ -359,7 +359,7 @@
                         <li>Each world has its own crates, with about 1000x the money. Old-world crates are left behind.</li>
                         <li>Every world is harder than the last: tougher crates, thinner payouts and pricier token upgrades.</li>
                         <li>Shop prices and Head Start money grow with the world. World 4 is coming soon.</li>
-                        <li>Eternal Core still keeps your token upgrades, but going to a new world keeps only half your Parallel Processing.</li>
+                        <li>Eternal Core still keeps your token upgrades, but going to a new world keeps only a quarter of your Parallel Processing (rounded down).</li>
                     </ul>
                 </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-cyan-800">
@@ -942,7 +942,7 @@
             { id: 'golden',   name: 'Golden Touch',  desc: '+15% sell value',                            icon: 'coins',      baseCost: 4,  costMult: 1.5 },
             { id: 'drill',    name: 'Deep Drill',    desc: '+25% tokens from the Miner',                 icon: 'pickaxe',    baseCost: 3,  costMult: 1.5 },
             { id: 'echo',     name: 'Rebirth Echo',  desc: 'Start each ascension with +3 RP',            icon: 'repeat',     baseCost: 4,  costMult: 1.7, max: 5 },
-            { id: 'core',     name: 'Eternal Core',  desc: 'Keep token upgrades when you ascend (half your Parallel Processing in a new world)', icon: 'hard-drive', baseCost: 15, costMult: 1,   max: 1 },
+            { id: 'core',     name: 'Eternal Core',  desc: 'Keep token upgrades when you ascend (a quarter of Parallel Processing in a new world)', icon: 'hard-drive', baseCost: 15, costMult: 1,   max: 1 },
         ];
 
         // Sell and luck bonuses have diminishing returns, so one great item is a
@@ -2859,7 +2859,7 @@
                 </div>`;
 
             const resets = ascending
-                ? 'Rebirths, RP, rebirth upgrades, unlocked gear, credits, tokens, shop upgrades' + (shardLevel('core') ? (newWorldNext() ? ' (Overclocking and half of Parallel Processing kept)' : ' (token ones kept)') : '') + ', loot bag'
+                ? 'Rebirths, RP, rebirth upgrades, unlocked gear, credits, tokens, shop upgrades' + (shardLevel('core') ? (newWorldNext() ? ' (Overclocking and a quarter of Parallel Processing kept)' : ' (token ones kept)') : '') + ', loot bag'
                 : 'Credits, tokens, shop upgrades' + (permLevel('memory') ? ' (token ones kept)' : '') + ', loot bag, unlocked gear';
             const reflectKeeps = currentWorld() >= 3 ? ', Mirror Dust, Wards' : '';
             const keeps = ascending
@@ -3024,9 +3024,9 @@
                 gear: survivors.map(g => ({ ...g, keep: true, bound: true }))
             };
             if (shardLevel('core')) {
-                // A new world keeps only half of Parallel Processing (so its first run isn't a breeze).
+                // A new world keeps only a quarter of Parallel Processing, rounded down (so its first run isn't a breeze).
                 const multi = upgradeLevel('multi');
-                next.upgrades.multi = newWorldNext() ? Math.floor(multi / 2) : multi;
+                next.upgrades.multi = newWorldNext() ? Math.floor(multi / 4) : multi;
                 next.upgrades.speed = upgradeLevel('speed');
             }
             Object.entries(state.equipped).forEach(([slot, uid]) => {

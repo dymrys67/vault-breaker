@@ -141,8 +141,8 @@ function bot(opts) {
     state.shardPerms = Object.assign({}, opts.shardPerms);
     state.rp = 3 * (state.shardPerms.echo || 0);
     // Shop upgrades reset on ascend; Eternal Core keeps the token ones
-    // (only half of Parallel Processing when the ascend enters a new world).
-    state.upgrades = state.shardPerms.core ? { multi: opts.ascensions >= 2 ? 4 : 9, speed: 5 } : {};
+    // (only a quarter of Parallel Processing, rounded down, when the ascend enters a new world).
+    state.upgrades = state.shardPerms.core ? { multi: opts.ascensions >= 2 ? 2 : 9, speed: 5 } : {};
     if (typeof worldCrates === 'function') state.activeCrate = worldCrates()[0].id;
     (opts.carry || []).forEach(spec => {
         state.gear.push({ uid: state.nextUid++, id: spec.id, perks: spec.perks, keep: true, bound: true });
@@ -316,7 +316,7 @@ function check() {
     if (hasWorlds) want(totals[3] >= totals[2] * 1.15, 'World 3 at least 15% longer than World 2', [totals[2], totals[3]]);
     if (hasWorlds) {
         const core = scenario({ world: 2, player: 'hard', loadout: 'typical', core: true, runs: 10 });
-        lines.push(`INFO  World 2 with Eternal Core (half Parallel Processing kept): first ${core.firstRunH}h, later ${core.laterRebirthH}h, total ${core.totalH}h`);
+        lines.push(`INFO  World 2 with Eternal Core (quarter of Parallel Processing kept): first ${core.firstRunH}h, later ${core.laterRebirthH}h, total ${core.totalH}h`);
     }
     if (hasLines) {
         const rr = rarity(2, 400000);
