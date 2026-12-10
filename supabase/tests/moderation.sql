@@ -58,7 +58,7 @@ begin
     raise exception 'FAIL: moderator edit did not update the existing leaderboard row';
   end if;
   snapshot := public.vb_admin(jsonb_build_object('action','read','userId',target));
-  for results in select value from jsonb_array_elements('[{"credits":30,"ascensions":1001},{"credits":30,"ascensions":2.5},{"credits":30,"ascensions":-1},{"credits":30,"ascensions":null},{"credits":30,"rebirths":6},{"credits":30,"ascension":5}]'::jsonb) loop
+  for results in select value from jsonb_array_elements('[{"credits":30,"ascensions":1001},{"credits":30,"ascensions":2.5},{"credits":30,"ascensions":-1},{"credits":30,"ascensions":null},{"credits":30,"rebirths":6},{"credits":30,"rebirths":-1},{"credits":30,"ascension":5}]'::jsonb) loop
     begin
       perform public.vb_admin(jsonb_build_object('action','save','userId',target,'data',results,'updated_at',snapshot->>'updated_at'));
       raise exception 'FAIL: invalid ranking accepted';
@@ -67,6 +67,14 @@ begin
   if public.vb_admin(jsonb_build_object('action','read','userId',target)) is distinct from snapshot
      or not exists (select 1 from public.vb_leaderboard where user_id = target::uuid and ascensions = 4 and rebirths = 1) then
     raise exception 'FAIL: invalid ranking changed the save or board';
+  end if;
+  results := public.vb_admin(jsonb_build_object('action','save','userId',target,'data','{"credits":-500,"tokens":-25.5,"ascensions":4,"rebirths":1}'::jsonb,'updated_at',snapshot->>'updated_at'));
+  snapshot := public.vb_admin(jsonb_build_object('action','read','userId',target));
+  if (snapshot->'data'->>'credits')::numeric <> -500 or (snapshot->'data'->>'tokens')::numeric <> -25.5 then
+    raise exception 'FAIL: negative money or tokens were not preserved';
+  end if;
+  if not exists (select 1 from public.vb_leaderboard where user_id = target::uuid and ascensions = 4 and rebirths = 1) then
+    raise exception 'FAIL: negative currency changed the leaderboard rank';
   end if;
   begin
     perform public.vb_admin(jsonb_build_object('action','delete','userId',current_setting('vb.test_admin'),'confirm',current_setting('vb.test_admin')));

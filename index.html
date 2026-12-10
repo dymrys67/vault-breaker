@@ -3369,7 +3369,7 @@
                             if (generation !== this.generation) return;
                             this.userId = user.id; this.stamp = row.updated_at; editor.replaceChildren();
                             make('p', user.id, editor);
-                            make('p', 'Have this player sign out before editing. An active game can upload its old save again. Ranking fields: ascensions (0-1000), rebirths (0-5), whole numbers.', editor);
+                            make('p', 'Have this player sign out before editing. An active game can upload its old save again. Money (credits) and tokens may be negative. Ranking fields: ascensions (0-1000), rebirths (0-5), whole numbers.', editor);
                             const json = make('textarea', '', editor); json.rows = 20; json.value = JSON.stringify(row.data, null, 2);
                             const save = make('button', 'Save JSON', editor);
                             save.onclick = () => run(async () => {

@@ -70,9 +70,12 @@ begin
   if action = 'save' then
     if jsonb_typeof(body->'data') is distinct from 'object'
        or jsonb_typeof(body->'data'->'credits') is distinct from 'number' then
-      raise exception 'Expected a save object with nonnegative credits' using errcode = '22023';
+      raise exception 'Expected a save object with numeric credits' using errcode = '22023';
     end if;
-    if (body->'data'->>'credits')::numeric < 0 then raise exception 'Credits must be nonnegative'; end if;
+    -- Moderator edits may put money and tokens below zero. Ranking stays nonnegative.
+    if body->'data' ? 'tokens' and jsonb_typeof(body->'data'->'tokens') is distinct from 'number' then
+      raise exception 'Tokens must be a number' using errcode = '22023';
+    end if;
     if saved.updated_at is distinct from (body->>'updated_at')::timestamptz then
       raise exception 'Save changed. Reload before editing.' using errcode = '40001';
     end if;

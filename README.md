@@ -109,3 +109,6 @@ moderation.sql installer to update an existing deployment, then re-save any earl
 moderator edits and reopen the leaderboard. This preserves moderator membership.
 Ranking fields are `ascensions` (integer 0-1000) and `rebirths` (integer 0-5).
 Invalid ranking values reject the entire edit instead of leaving the board stale.
+
+Moderator edits allow negative `credits` (money) and `tokens`. Ascensions and
+rebirths still require nonnegative whole numbers within their existing limits.

@@ -63,3 +63,13 @@ test('uploads use a snapshot and bind it to the signed-in account', async () => 
     assert.equal(g.run('writes[0].user_id'), 'a');
     assert.equal(g.run('writes[0].data.credits'), 100);
 });
+
+test('cloud loads preserve moderator-assigned negative money and tokens', async () => {
+    const g = game();
+    g.run(`rows.a = { data: { data: { credits: -500, tokens: -25.5, ascensions: 4, rebirths: 1 } } };`);
+    await g.run(`Online.enter({ id: 'a' })`);
+    assert.equal(g.run('state.credits'), -500);
+    assert.equal(g.run('state.tokens'), -25.5);
+    assert.equal(g.run('state.ascensions'), 4);
+    assert.equal(g.run('state.rebirths'), 1);
+});
