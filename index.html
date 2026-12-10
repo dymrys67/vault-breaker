@@ -1027,9 +1027,12 @@
         // =====================================================================
         //  SAVE / LOAD  (browser localStorage - survives closing Chrome)
         // =====================================================================
+        function localSaveKey() { return Online.available() ? SAVE_KEY + '_guest' : SAVE_KEY; }
+
         function saveGame() {
+            if (Online.mode !== 'local') { Online.queueSave(); return; }
             try {
-                localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+                localStorage.setItem(localSaveKey(), JSON.stringify(state));
             } catch (e) {
                 console.error('Save failed', e);
             }
@@ -1038,7 +1041,7 @@
 
         function loadGame() {
             try {
-                const raw = localStorage.getItem(SAVE_KEY);
+                const raw = localStorage.getItem(localSaveKey());
                 if (raw) applySave(JSON.parse(raw));
             } catch (e) {
                 console.error('Load failed - starting fresh', e);
@@ -3312,11 +3315,11 @@
                     if (manual && allowed) notice = 'Access confirmed. Open the Mod tab.';
                 } catch (e) {
                     if (e.code === '42501') {
-                        if (manual) notice = 'No moderator access for ' + (Online.user.email || '') + ' (UID: ' + accountId + '). Check this UID in vb_moderators.';
+                        if (manual) notice = 'No moderator access for this account. Check its UID in vb_moderators.';
                     } else if (e.code === 'PGRST202' || e.code === '42883') {
-                        notice = 'Account permissions are not set up: run the entire supabase/moderation.sql file in SQL Editor, then click Refresh access.';
+                        notice = 'Account permissions are not set up: run the entire supabase/moderation.sql file in SQL Editor, then reload the page.';
                     } else {
-                        notice = 'Account permissions check failed: ' + e.message + '. Click Refresh access to retry.';
+                        notice = 'Account permissions check failed: ' + e.message + '. Reload the page to retry.';
                     }
                 }
                 if (requestId !== this.checkId || Online.mode !== 'online' || Online.user?.id !== accountId) return;
@@ -3366,19 +3369,20 @@
                             if (generation !== this.generation) return;
                             this.userId = user.id; this.stamp = row.updated_at; editor.replaceChildren();
                             make('p', user.id, editor);
-                            make('p', 'Have this player sign out before editing. An active game can upload its old save again.', editor);
+                            make('p', 'Have this player sign out before editing. An active game can upload its old save again. Ranking fields: ascensions (0-1000), rebirths (0-5), whole numbers.', editor);
                             const json = make('textarea', '', editor); json.rows = 20; json.value = JSON.stringify(row.data, null, 2);
                             const save = make('button', 'Save JSON', editor);
                             save.onclick = () => run(async () => {
                                 const data = JSON.parse(json.value);
                                 const result = await this.call({ action: 'save', userId: user.id, data, updated_at: this.stamp });
-                                this.stamp = result.updated_at; alert('Save updated.');
+                                this.stamp = result.updated_at;
+                                alert(result.leaderboard_updated ? 'Save and leaderboard updated. Reopen the leaderboard to see the change.' : 'Save updated, but the server needs the latest moderation.sql to sync the leaderboard. Run that SQL, then save this edit again.');
                             });
                             const remove = make('button', 'Delete account permanently', editor);
                             remove.onclick = () => run(async () => {
-                                const confirmation = prompt('This deletes the entire Supabase account and its linked data, including other apps in this project. Type this user ID to confirm:\n' + user.id);
-                                if (confirmation !== user.id) return;
-                                await this.call({ action: 'delete', userId: user.id, confirm: confirmation });
+                                const confirmation = prompt('Permanently delete ' + (user.email || user.name || user.id) + '? This deletes the entire Supabase account and its linked data, including other apps in this project. Type confirm to delete.');
+                                if (confirmation !== 'confirm') return;
+                                await this.call({ action: 'delete', userId: user.id, confirm: user.id });
                                 await load();
                             });
                         });
@@ -3424,13 +3428,14 @@
         }
 
         const Online = {
-            sb: null, user: null, mode: 'local', dirty: false, lastSent: '', error: null,
+            sb: null, user: null, mode: 'local', dirty: false, lastSent: '', error: null, loadId: 0, flushing: false,
 
             available() { return /^https?:$/.test(location.protocol) && !!SUPABASE_URL && !!SUPABASE_KEY; },
 
             async init() {
                 renderAccount();
                 if (!this.available()) return;
+                this.mode = 'loading';
                 showGate(true);
                 gateNote('Connecting...');
                 try {
@@ -3451,8 +3456,24 @@
                 } catch (e) {
                     gateNote('Could not reach the server. Play Offline works, or try signing in again.');
                 }
+                this.sb.auth.onAuthStateChange((event, session) => this.authChanged(event, session));
                 setInterval(() => this.flush(), 20000);
                 document.addEventListener('visibilitychange', () => { if (document.hidden) this.flush(); });
+            },
+
+            authChanged(event, session) {
+                if (event === 'INITIAL_SESSION') return;
+                if (event === 'SIGNED_OUT' || (session?.user && session.user.id !== this.user?.id)) {
+                    // Stop writes immediately, before a reload or another async save can run.
+                    this.mode = 'loading';
+                    this.user = null;
+                    this.loadId++;
+                    Moderation.allowed = false;
+                    Moderation.checkId++;
+                    Moderation.generation++;
+                    showGate(true);
+                    location.reload();
+                }
             },
 
             async signIn() {
@@ -3460,12 +3481,17 @@
                 gateNote('Opening Google...');
                 const { error } = await this.sb.auth.signInWithOAuth({
                     provider: 'google',
-                    options: { redirectTo: location.origin + location.pathname }
+                    options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } }
                 });
                 if (error) gateNote('Sign-in failed: ' + error.message);
             },
 
             playOffline() {
+                this.loadId++;
+                this.user = null;
+                this.lastSent = '';
+                state = defaultState();
+                loadGame();
                 Moderation.allowed = false;
                 Moderation.generation++;
                 Moderation.checkId++;
@@ -3475,23 +3501,37 @@
                 this.mode = 'local';
                 renderTabBar();
                 if (state.activeTab === 'settings') rerenderSidebar();
+                refreshAll();
                 showGate(false);
                 renderAccount();
             },
 
-            // Signed in: load the account's cloud save. A brand-new account keeps
-            // whatever progress this device already has and uploads it.
+            // Cloud is the sole source for signed-in progress. Never adopt guest data.
             async enter(user) {
+                const loadId = ++this.loadId;
+                this.mode = 'loading';
                 this.user = user;
-                const { data, error } = await this.sb.from(SAVE_TABLE).select('data').eq('user_id', user.id).maybeSingle();
+                this.lastSent = '';
+                this.lastBoard = '';
+                this.dirty = false;
+                this.error = null;
+                Moderation.allowed = false;
+                Moderation.checkId++;
+                Moderation.generation++;
+                showGate(true);
+                const { data, error } = await withTimeout(this.sb.from(SAVE_TABLE).select('data').eq('user_id', user.id).maybeSingle(), 10000);
+                if (loadId !== this.loadId) return;
                 if (error) throw error;
-                if (data && data.data && 'credits' in data.data) applySave(data.data);
-                this.mode = 'online';
+                state = defaultState();
+                if (data && (!data.data || typeof data.data.credits !== 'number' || !applySave(data.data))) {
+                    throw new Error('Cloud save is invalid. It has not been overwritten.');
+                }
                 selected.clear();
-                saveGame();
-                await this.flush();
-                Moderation.check();
                 refreshAll();
+                // Existing saves need no upload just because the page loaded.
+                this.lastSent = data ? JSON.stringify(state) : '';
+                this.mode = 'online';
+                Moderation.check();
                 showGate(false);
                 renderAccount();
             },
@@ -3499,29 +3539,42 @@
             queueSave() { if (this.mode === 'online') this.dirty = true; },
 
             async flush() {
-                if (this.mode !== 'online' || !this.sb || !this.user) return;
-                this.pushBoard();
+                if (this.mode !== 'online' || !this.sb || !this.user || this.flushing) return;
+                const loadId = this.loadId, userId = this.user.id;
                 const json = JSON.stringify(state);
                 if (json === this.lastSent) { this.dirty = false; return; }
+                this.flushing = true;
                 try {
-                    const { error } = await this.sb.from(SAVE_TABLE).upsert({ user_id: this.user.id, data: state, updated_at: new Date().toISOString() });
+                    // Verify the current session still belongs to this in-memory save.
+                    const { data: sessionData, error: sessionError } = await this.sb.auth.getSession();
+                    if (sessionError) throw sessionError;
+                    if (this.mode !== 'online' || loadId !== this.loadId) return;
+                    if (sessionData?.session?.user?.id !== userId) {
+                        this.authChanged('SIGNED_OUT', null);
+                        return;
+                    }
+                    this.pushBoard();
+                    const { error } = await this.sb.from(SAVE_TABLE).upsert({ user_id: userId, data: JSON.parse(json), updated_at: new Date().toISOString() });
+                    if (loadId !== this.loadId) return;
                     this.error = error ? error.message : null;
                     if (!error) { this.lastSent = json; this.dirty = false; }
                 } catch (e) {
-                    this.error = e.message;
+                    if (loadId === this.loadId) this.error = e.message;
+                } finally {
+                    this.flushing = false;
                 }
                 renderAccount();
             },
 
             async signOut() {
                 await this.flush();
-                try { await this.sb.auth.signOut(); } catch (e) { /* reload anyway */ }
+                try { await this.sb.auth.signOut({ scope: 'local' }); } catch (e) { /* reload anyway */ }
                 location.reload();
             },
 
             name() {
                 const m = (this.user && this.user.user_metadata) || {};
-                return String(m.full_name || m.name || m.email || 'Player').trim().split(/\s+/)[0];
+                return String(m.full_name || m.name || 'Player').trim().split(/\s+/)[0];
             },
 
             // Leaderboard name: first name + last initial ("Jamie T."), so friends can tell each other apart.
@@ -3615,7 +3668,6 @@
                 el.innerHTML = `<span class="${Online.error ? 'text-red-400' : 'text-emerald-400'}">${Online.error ? 'Cloud save failed' : 'Saved to cloud'}</span>
                     <span class="text-gray-400">${escapeHtml(Online.name())}</span>
                     <button onclick="Online.signOut()" class="text-gray-500 hover:text-white underline">Sign out</button>
-                    <button onclick="Moderation.check(true)" ${Moderation.checking ? 'disabled' : ''} class="text-gray-400 hover:text-white underline">${Moderation.checking ? 'Checking access...' : 'Refresh access'}</button>
                     ${Moderation.notice ? `<span role="status" class="text-amber-300">${escapeHtml(Moderation.notice)}</span>` : ''}`;
             } else {
                 el.innerHTML = `<span class="text-gray-500">Playing offline</span>

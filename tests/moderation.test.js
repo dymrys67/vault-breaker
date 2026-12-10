@@ -38,7 +38,7 @@ test('permission refresh explains missing SQL and wrong-account membership, then
     assert.equal(g.run('Moderation.allowed'), false);
     g.run(`Online.sb.rpc = async () => ({ error: { code: '42501', message: 'Not authorized' } });`);
     await g.run(`Moderation.check(true)`);
-    assert.match(g.run('Moderation.notice'), /test@example.com.*test-uid/);
+    assert.match(g.run('Moderation.notice'), /No moderator access for this account/);
     g.run(`Online.sb.rpc = async () => ({ data: { allowed: true } });`);
     await g.run(`Moderation.check(true)`);
     assert.equal(g.run('Moderation.allowed'), true);

@@ -1,4 +1,4 @@
--- Paste this entire file into Supabase SQL Editor and Run (after setup.sql).
+-- Paste this entire file into Supabase SQL Editor and Run (after setup.sql and leaderboard.sql).
 begin;
 create table if not exists public.vb_moderators (
   user_id uuid primary key references auth.users(id) on delete cascade
@@ -23,6 +23,10 @@ declare
   result jsonb;
   saved public.vb_saves%rowtype;
   stamp timestamptz;
+  rank_ascensions integer;
+  rank_rebirths integer;
+  player_name text;
+  name_parts text[];
 begin
   -- Never accept an actor ID or role from the browser. Auth supplies the caller.
   -- Lock membership for this transaction so revocation waits for in-flight work.
@@ -72,9 +76,39 @@ begin
     if saved.updated_at is distinct from (body->>'updated_at')::timestamptz then
       raise exception 'Save changed. Reload before editing.' using errcode = '40001';
     end if;
+    if body->'data' ? 'ascension' then
+      raise exception 'Use the JSON field ascensions (plural), not ascension' using errcode = '22023';
+    end if;
+    if (body->'data' ? 'ascensions' and jsonb_typeof(body->'data'->'ascensions') is distinct from 'number')
+       or (body->'data' ? 'rebirths' and jsonb_typeof(body->'data'->'rebirths') is distinct from 'number')
+       or coalesce(body->'data'->>'ascensions', '0') !~ '^[0-9]{1,4}$'
+       or coalesce(body->'data'->>'rebirths', '0') !~ '^[0-9]$' then
+      raise exception 'Ascensions must be a whole number from 0 to 1000; rebirths from 0 to 5' using errcode = '22023';
+    end if;
+    rank_ascensions := coalesce(body->'data'->>'ascensions', '0')::integer;
+    rank_rebirths := coalesce(body->'data'->>'rebirths', '0')::integer;
+    if rank_ascensions > 1000 or rank_rebirths > 5 then
+      raise exception 'Ascensions must be between 0 and 1000; rebirths between 0 and 5' using errcode = '22023';
+    end if;
+    if to_regclass('public.vb_leaderboard') is null then
+      raise exception 'Install supabase/leaderboard.sql before saving moderator edits';
+    end if;
+    select coalesce(nullif(btrim(coalesce(raw_user_meta_data->>'full_name', raw_user_meta_data->>'name')), ''), 'Player')
+      into player_name from auth.users where id = target;
+    name_parts := regexp_split_to_array(player_name, '\s+');
+    player_name := left(name_parts[1], 18);
+    if array_length(name_parts, 1) > 1 then
+      player_name := player_name || ' ' || upper(left(name_parts[array_length(name_parts, 1)], 1)) || '.';
+    end if;
     stamp := clock_timestamp();
     update public.vb_saves set data = body->'data', updated_at = stamp where user_id = target;
-    return jsonb_build_object('updated_at', stamp);
+    -- Atomic with the save: any board failure rolls back the whole edit.
+    -- Preserve existing display names; the board trigger controls reached_at.
+    insert into public.vb_leaderboard (user_id, name, ascensions, rebirths)
+      values (target, player_name, rank_ascensions, rank_rebirths)
+      on conflict (user_id) do update
+      set ascensions = excluded.ascensions, rebirths = excluded.rebirths;
+    return jsonb_build_object('updated_at', stamp, 'leaderboard_updated', true);
   end if;
 
   if target = actor or body->>'confirm' is distinct from target::text then

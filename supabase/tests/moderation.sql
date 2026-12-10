@@ -1,4 +1,4 @@
--- Optional verification: run after moderation.sql. All fixtures roll back.
+-- Optional verification: run after leaderboard.sql and moderation.sql. All fixtures roll back.
 begin;
 do $$
 declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid();
@@ -43,11 +43,31 @@ begin
   results := public.vb_admin(jsonb_build_object('action','search','query',target,'page',0));
   if jsonb_array_length(results->'users') <> 1 then raise exception 'FAIL: search'; end if;
   snapshot := public.vb_admin(jsonb_build_object('action','read','userId',target));
-  perform public.vb_admin(jsonb_build_object('action','save','userId',target,'data','{"credits":30}'::jsonb,'updated_at',snapshot->>'updated_at'));
+  perform public.vb_admin(jsonb_build_object('action','save','userId',target,'data','{"credits":30,"ascensions":3,"rebirths":2}'::jsonb,'updated_at',snapshot->>'updated_at'));
   begin
     perform public.vb_admin(jsonb_build_object('action','save','userId',target,'data','{"credits":40}'::jsonb,'updated_at',snapshot->>'updated_at'));
     raise exception 'FAIL: stale save accepted';
   exception when serialization_failure then null; end;
+  if not exists (select 1 from public.vb_leaderboard where user_id = target::uuid and ascensions = 3 and rebirths = 2) then
+    raise exception 'FAIL: moderator edit did not create the leaderboard row';
+  end if;
+  snapshot := public.vb_admin(jsonb_build_object('action','read','userId',target));
+  results := public.vb_admin(jsonb_build_object('action','save','userId',target,'data','{"credits":30,"ascensions":4,"rebirths":1}'::jsonb,'updated_at',snapshot->>'updated_at'));
+  if results->>'leaderboard_updated' is distinct from 'true'
+     or not exists (select 1 from public.vb_leaderboard where user_id = target::uuid and ascensions = 4 and rebirths = 1) then
+    raise exception 'FAIL: moderator edit did not update the existing leaderboard row';
+  end if;
+  snapshot := public.vb_admin(jsonb_build_object('action','read','userId',target));
+  for results in select value from jsonb_array_elements('[{"credits":30,"ascensions":1001},{"credits":30,"ascensions":2.5},{"credits":30,"ascensions":-1},{"credits":30,"ascensions":null},{"credits":30,"rebirths":6},{"credits":30,"ascension":5}]'::jsonb) loop
+    begin
+      perform public.vb_admin(jsonb_build_object('action','save','userId',target,'data',results,'updated_at',snapshot->>'updated_at'));
+      raise exception 'FAIL: invalid ranking accepted';
+    exception when invalid_parameter_value then null; end;
+  end loop;
+  if public.vb_admin(jsonb_build_object('action','read','userId',target)) is distinct from snapshot
+     or not exists (select 1 from public.vb_leaderboard where user_id = target::uuid and ascensions = 4 and rebirths = 1) then
+    raise exception 'FAIL: invalid ranking changed the save or board';
+  end if;
   begin
     perform public.vb_admin(jsonb_build_object('action','delete','userId',current_setting('vb.test_admin'),'confirm',current_setting('vb.test_admin')));
     raise exception 'FAIL: self-deletion allowed';
