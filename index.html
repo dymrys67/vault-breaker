@@ -316,8 +316,7 @@
             <button onclick="Online.playOffline()" class="w-full py-3 rounded-lg border border-gray-700 hover:bg-gray-800 text-gray-300 font-bold">Play Offline</button>
             <div id="gate-note" class="text-xs text-gray-400 mt-4 min-h-[1rem]"></div>
             <div class="text-[11px] text-gray-600 mt-6 leading-relaxed">
-                Signing in keeps your progress on your account, on any computer.<br>
-                Coming from the old download? Sign in, then use Cfg &gt; Import Save Code.
+                Signing in keeps your progress on your account, on any computer.
             </div>
         </div>
     </div>
@@ -1047,7 +1046,7 @@
             }
         }
 
-        // Turn any saved object (local, cloud or an imported code) into the
+        // Turn any saved object (local or cloud) into the
         // current game state, filling in anything newer versions added.
         function applySave(saved) {
             try {
@@ -1124,35 +1123,6 @@
             delete s.shardPerms.heirloom;
             delete s.heirloomUid;
             s.migrations.worlds1 = true;
-        }
-
-        // ---- Save codes: move progress between the download and the website ----
-        const SAVE_CODE_PREFIX = 'VB1-';
-        function exportCode() {
-            const bytes = new TextEncoder().encode(JSON.stringify(state));
-            let bin = '';
-            bytes.forEach(b => { bin += String.fromCharCode(b); });
-            return SAVE_CODE_PREFIX + btoa(bin);
-        }
-        function decodeCode(code) {
-            code = String(code || '').trim().replace(/\s+/g, '');
-            if (!code.startsWith(SAVE_CODE_PREFIX)) return null;
-            try {
-                const bin = atob(code.slice(SAVE_CODE_PREFIX.length));
-                const json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
-                const obj = JSON.parse(json);
-                return obj && typeof obj === 'object' && 'credits' in obj ? obj : null;
-            } catch (e) {
-                return null;
-            }
-        }
-
-        function resetSave() {
-            if (!confirm('Wipe ALL progress? This cannot be undone.')) return;
-            state = defaultState();
-            selected.clear();
-            saveGame();
-            refreshAll();
         }
 
         // =====================================================================
@@ -3315,69 +3285,7 @@
 
         // ---- SETTINGS TAB ----
         function renderSettingsTab(container) {
-            container.innerHTML = sectionTitle('Settings') + `
-                <div class="space-y-3">
-                    <div class="p-3 rounded-xl border-2 border-gray-800 bg-gray-900/50 text-xs text-gray-400 font-mono space-y-1">
-                        <div>Version ${VERSION}</div>
-                        <div>Crates opened: ${formatNumber(state.stats.opened)}</div>
-                        <div>Total earned: $${formatNumber(state.stats.earned)}</div>
-                        <div>Best miner combo: ${state.stats.bestCombo}x</div>
-                        <div>Rebirths: ${state.rebirths}</div>
-                        <div class="text-gray-600">${Online.mode === 'online' ? 'Progress saves to your account automatically.' : 'Progress saves automatically in this browser.'}</div>
-                    </div>
-                </div>
-
-                <div class="mt-6">${sectionTitle('Move Your Save')}</div>
-                <div class="space-y-2">
-                    <div class="text-[10px] text-gray-500 leading-relaxed px-1">
-                        Moving to the website? In the old download, open Cfg, press <b class="text-gray-300">Export</b> and copy the code.
-                        Then on the website, sign in, open Cfg and paste it under <b class="text-gray-300">Import</b>.
-                    </div>
-                    <button onclick="showExport()" class="w-full py-2.5 rounded-lg border border-blue-700 text-blue-300 bg-blue-900/20 hover:bg-blue-900/40 text-xs font-bold uppercase tracking-widest">Export Save Code</button>
-                    <div id="export-box" class="hidden space-y-2">
-                        <textarea id="export-code" readonly rows="3" class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-800 text-[10px] font-mono text-gray-300 select-text break-all"></textarea>
-                        <button onclick="copyExport()" id="copy-btn" class="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-widest">Copy Code</button>
-                    </div>
-                    <textarea id="import-code" rows="3" placeholder="Paste a save code (starts with VB1-)" class="w-full mt-2 px-3 py-2 rounded-lg bg-gray-950 border border-gray-800 text-[10px] font-mono text-white placeholder-gray-600 select-text focus:outline-none focus:border-blue-600"></textarea>
-                    <button onclick="importSave()" class="w-full py-2.5 rounded-lg border border-purple-700 text-purple-300 bg-purple-900/20 hover:bg-purple-900/40 text-xs font-bold uppercase tracking-widest">Import Save Code</button>
-                    <div id="import-msg" class="text-[11px] min-h-[1rem] px-1"></div>
-                </div>
-
-                <button onclick="resetSave()" class="w-full mt-6 mb-8 py-3 bg-red-900/20 border border-red-800 text-red-500 text-xs font-bold rounded-lg hover:bg-red-900/40 transition-colors uppercase tracking-widest">
-                    Reset Save
-                </button>`;
-        }
-
-        function showExport() {
-            saveGame();
-            document.getElementById('export-code').value = exportCode();
-            document.getElementById('export-box').classList.remove('hidden');
-        }
-
-        function copyExport() {
-            const box = document.getElementById('export-code');
-            const btn = document.getElementById('copy-btn');
-            const done = () => { btn.innerText = 'Copied!'; setTimeout(() => { btn.innerText = 'Copy Code'; }, 1500); };
-            box.select();
-            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(box.value).then(done, () => { document.execCommand('copy'); done(); });
-            else { document.execCommand('copy'); done(); }
-        }
-
-        function importSave() {
-            const msg = document.getElementById('import-msg');
-            const saved = decodeCode(document.getElementById('import-code').value);
-            if (!saved) { msg.innerHTML = '<span class="text-red-400">That isn\'t a valid save code. Copy the whole thing, starting with VB1-.</span>'; return; }
-            if (spinning || answering) { msg.innerHTML = '<span class="text-red-400">Wait for the crate to finish first.</span>'; return; }
-            if (!confirm(`Import this save? It has ${saved.rebirths || 0} rebirths and $${formatNumber(saved.credits || 0)}.\n\nThis REPLACES your current progress here.`)) return;
-            const tab = state.activeTab;
-            applySave(saved);
-            state.activeTab = tab;   // stay on this tab so the message shows
-            selected.clear();
-            saveGame();
-            Online.flush();
-            refreshAll();
-            const m = document.getElementById('import-msg');
-            if (m) m.innerHTML = '<span class="text-emerald-400">Save imported!</span>';
+            container.innerHTML = '';
         }
 
         // =====================================================================

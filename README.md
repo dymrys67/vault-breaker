@@ -39,8 +39,6 @@ While they're empty, the site still works but just plays offline (no sign-in scr
 
 - Signed in: the save lives in `vb_saves` and follows the player to any computer (synced every ~20s and when the tab is hidden).
 - A brand-new account uploads whatever progress that browser already had.
-- Players moving from the old downloaded file: open the download, Cfg -> Export Save Code, copy it,
-  then on the website sign in -> Cfg -> Import Save Code.
 
 ## Development (tests and balance sim)
 
