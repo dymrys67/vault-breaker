@@ -58,3 +58,46 @@ No build step. Everything runs on plain Node (v20+), with no installs.
 - `node tools/check-ascii.js index.html` checks that the game file stays plain ASCII. Use HTML entities like `&#9733;` for symbols.
 - Each world's difficulty lives in `WORLDS` in `index.html`: `scale`, `hpMult`, `profit` and `tokenCost`. Re-run the sim after changing any of them.
 - The offline download is a byte-for-byte copy of `index.html`.
+
+## Moderator menu (SQL Editor only)
+
+1. Open `supabase/moderation.sql`, copy the ENTIRE file, paste it in Supabase SQL
+   Editor, and Run. Run `setup.sql` first if the saves table is not installed.
+2. Find your User UID in Authentication -> Users, then run this separately:
+   `insert into public.vb_moderators (user_id) values ('YOUR-USER-UUID') on conflict do nothing;`
+3. Publish the updated index.html to GitHub Pages. Sign out, sign back in, open the Mod tab.
+   Only approved accounts see Mod; Cfg stays empty. No TypeScript, CLI, or Edge Function is needed.
+4. Revoke access in SQL Editor:
+   `delete from public.vb_moderators where user_id = 'YOUR-USER-UUID';`
+
+If you already deployed the earlier vb-admin Edge Function, delete it in the
+Supabase Edge Functions dashboard. The new website never calls it, and the SQL
+removes its old search helper.
+
+The database function checks auth.uid() against the protected allowlist on every
+request. Only authenticated callers may invoke it; non-moderators are rejected
+before any account data is read. No dynamic SQL is used, and the search path is
+fixed. Browser metadata, page edits, and access codes cannot grant permission.
+Names and JSON are displayed as text. Only game-save JSON can be edited; the API
+cannot edit credentials, Auth metadata, or moderator membership.
+
+Search matches names/emails of accounts with game saves, 25 per page.
+Delete permanently removes the ENTIRE project-wide Auth account and cascading data.
+It protects self-deletion and moderator accounts, and requires typing the user UUID.
+Storage ownership or other dependencies can block deletion; the transaction then
+rolls back. Deletion is not a ban, and existing access tokens last until expiry.
+Have players sign out before editing: a running game can upload its old save again.
+Edits reject a save that changed since the editor loaded.
+
+Run `supabase/tests/moderation.sql` in SQL Editor after installation to exercise
+allow/deny behavior using disposable fixtures within a rolled-back transaction.
+Also test the published site with moderator and ordinary accounts before production.
+Game saves remain client-authoritative; protecting this menu does not make the
+existing game economy cheat-proof.
+
+If Mod is missing, click **Refresh access** beside your signed-in account. This
+rechecks Supabase without signing out and reports a missing SQL function, request
+failure, or the signed-in UID that needs to be allowlisted. Run the entire
+moderation.sql installer, not just the INSERT that grants your UUID.
+Local testing requires http://localhost (not opening the file directly), a matching
+Supabase Redirect URL, and signing in to the account whose UUID was allowlisted.

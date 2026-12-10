@@ -29,12 +29,11 @@ test('runs once', () => {
     assert.strictEqual(perk(gearBy(g, 5), 'sell'), 16);
 });
 
-test('old code import migrates once', () => {
+test('old save JSON round trip migrates once', () => {
     const g = loadGame();
-    const code = g.run(`SAVE_CODE_PREFIX + btoa(${JSON.stringify(OLD)})`);
-    g.run(`applySave(decodeCode(${JSON.stringify(code)}))`);
+    g.run(`applySave(JSON.parse(${JSON.stringify(OLD)}))`);
     assert.strictEqual(perk(gearBy(g, 5), 'sell'), 16);
-    g.run(`applySave(decodeCode(exportCode()))`);
+    g.run(`applySave(JSON.parse(JSON.stringify(state)))`);
     assert.strictEqual(perk(gearBy(g, 5), 'sell'), 16);
 });
 

@@ -1,0 +1,56 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadGame } = require('../tools/load-game');
+
+test('normal and offline accounts get an empty Cfg panel', () => {
+    const g = loadGame();
+    assert.equal(g.run(`(() => { const c = { innerHTML: 'old' }; renderSettingsTab(c); return c.innerHTML; })()`), '');
+    assert.equal(g.run(`(() => { Moderation.allowed = true; Online.mode = 'local'; const c = { innerHTML: 'old' }; renderSettingsTab(c); return c.innerHTML; })()`), '');
+});
+
+test('moderator calls use the database RPC and surface permission errors', async () => {
+    const g = loadGame();
+    g.run(`Online.sb = { rpc: async (name, args) => ({ data: { name, args }, error: null }) };`);
+    const result = await g.run(`Moderation.call({ action: 'access' })`);
+    assert.equal(result.name, 'vb_admin');
+    assert.equal(result.args.body.action, 'access');
+    g.run(`Online.sb.rpc = async () => ({ error: { message: 'Not authorized' } });`);
+    await assert.rejects(g.run(`Moderation.call({ action: 'search' })`), /Not authorized/);
+});
+
+test('Mod tab appears only for an online authorized account; Cfg remains empty', () => {
+    const g = loadGame();
+    const tabs = () => g.run(`renderTabBar(); document.getElementById('tab-bar').innerHTML`);
+    assert.doesNotMatch(tabs(), /switchTab\('mod'\)/);
+    g.run(`Moderation.allowed = true; Online.mode = 'online';`);
+    assert.match(tabs(), /switchTab\('mod'\)/);
+    assert.equal(g.run(`const cfg = { innerHTML: 'old' }; renderSettingsTab(cfg); cfg.innerHTML;`), '');
+    g.run(`Online.mode = 'local';`);
+    assert.doesNotMatch(tabs(), /switchTab\('mod'\)/);
+});
+
+test('permission refresh explains missing SQL and wrong-account membership, then discovers grants', async () => {
+    const g = loadGame();
+    g.run(`Online.mode = 'online'; Online.user = { id: 'test-uid', email: 'test@example.com' }; state.activeTab = 'settings';
+        Online.sb = { rpc: async () => ({ error: { code: 'PGRST202', message: 'Missing function' } }) };`);
+    await g.run(`Moderation.check(true)`);
+    assert.match(g.run('Moderation.notice'), /entire supabase\/moderation.sql/);
+    assert.equal(g.run('Moderation.allowed'), false);
+    g.run(`Online.sb.rpc = async () => ({ error: { code: '42501', message: 'Not authorized' } });`);
+    await g.run(`Moderation.check(true)`);
+    assert.match(g.run('Moderation.notice'), /test@example.com.*test-uid/);
+    g.run(`Online.sb.rpc = async () => ({ data: { allowed: true } });`);
+    await g.run(`Moderation.check(true)`);
+    assert.equal(g.run('Moderation.allowed'), true);
+    assert.match(g.run(`document.getElementById('tab-bar').innerHTML`), /switchTab\('mod'\)/);
+});
+
+test('revocation removes the Mod tab and clears an open moderation panel', async () => {
+    const g = loadGame();
+    g.run(`Online.mode = 'online'; Online.user = { id: 'test-uid' }; Moderation.allowed = true; state.activeTab = 'mod';
+        Online.sb = { rpc: async () => ({ error: { code: '42501', message: 'Not authorized' } }) };`);
+    await g.run('Moderation.check(true)');
+    assert.equal(g.run('Moderation.allowed'), false);
+    assert.equal(g.run('state.activeTab'), 'settings');
+    assert.equal(g.run(`document.getElementById('sidebar-content').innerHTML`), '');
+});

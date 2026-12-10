@@ -298,7 +298,7 @@
 
         <!-- RIGHT COLUMN: SIDEBAR -->
         <div class="w-[350px] md:w-[400px] bg-[#0e1019] border-l border-gray-800 flex flex-col shrink-0 z-40 shadow-2xl h-full">
-            <div id="tab-bar" class="flex border-b border-gray-800 bg-[#141621] shrink-0 overflow-x-auto"></div>
+            <div id="tab-bar" class="flex w-full border-b border-gray-800 bg-[#141621] shrink-0"></div>
             <div class="flex-1 relative bg-[#0e1019] min-h-0">
                 <div id="sidebar-content" class="absolute inset-0 overflow-y-auto p-4 custom-scrollbar"></div>
             </div>
@@ -2177,21 +2177,24 @@
             { id: 'miner',     label: 'Miner',  icon: 'pickaxe',      render: renderMinerTab },
             { id: 'rebirth',   label: 'Rebirth', icon: 'crown',       render: renderRebirthTab },
             { id: 'study',     label: 'Study',  icon: 'graduation-cap', render: renderStudyTab },
-            { id: 'settings',  label: 'Cfg',    icon: 'sliders',      render: renderSettingsTab }
+            { id: 'settings',  label: 'Cfg',    icon: 'sliders',      render: renderSettingsTab },
+            { id: 'mod', label: 'Mod', icon: 'shield', render: container => Moderation.render(container) }
         ];
 
-        const TAB_ON  = 'flex-1 min-w-[48px] py-4 flex flex-col items-center gap-1 transition-all border-b-2 border-blue-500 text-blue-400 bg-blue-900/10';
-        const TAB_OFF = 'flex-1 min-w-[48px] py-4 flex flex-col items-center gap-1 transition-all border-b-2 border-transparent text-gray-500 hover:text-gray-300 hover:bg-gray-800';
+        const TAB_ON  = 'flex-1 basis-0 min-w-0 flex flex-col items-center gap-1 transition-all border-b-2 border-blue-500 text-blue-400 bg-blue-900/10';
+        const TAB_OFF = 'flex-1 basis-0 min-w-0 flex flex-col items-center gap-1 transition-all border-b-2 border-transparent text-gray-500 hover:text-gray-300 hover:bg-gray-800';
 
         function renderTabBar() {
-            document.getElementById('tab-bar').innerHTML = TABS.map(t => `
-                <button onclick="switchTab('${t.id}')" class="${t.id === state.activeTab ? TAB_ON : TAB_OFF}">
-                    <i data-lucide="${t.icon}" class="w-4 h-4"></i>
-                    <span class="text-[9px] font-bold uppercase tracking-wide">${t.label}</span>
+            const compact = Moderation.allowed && Online.mode === 'online';
+            document.getElementById('tab-bar').innerHTML = TABS.filter(t => t.id !== 'mod' || compact).map(t => `
+                <button onclick="switchTab('${t.id}')" title="${t.label}" class="${t.id === state.activeTab ? TAB_ON : TAB_OFF} ${compact ? 'py-3' : 'py-4'}">
+                    <i data-lucide="${t.icon}" class="${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'}"></i>
+                    <span class="${compact ? 'text-[8px] tracking-normal' : 'text-[9px] tracking-wide'} font-bold uppercase whitespace-nowrap">${t.label}</span>
                 </button>`).join('');
         }
 
         function switchTab(tabId) {
+            if (tabId === 'mod' && (!Moderation.allowed || Online.mode !== 'online')) return;
             if (tabId !== 'miner' && miner.active) stopMiner('IDLE');
             state.activeTab = tabId;
             confirmSellUid = null;
@@ -3288,6 +3291,109 @@
             container.innerHTML = '';
         }
 
+        const Moderation = {
+            allowed: false, userId: null, stamp: null, page: 0, query: '', generation: 0, checkId: 0, checking: false, notice: '',
+            async call(body) {
+                const { data, error } = await Online.sb.rpc('vb_admin', { body });
+                if (error) throw Object.assign(new Error(error.message || 'Moderator request failed.'), { code: error.code });
+                if (data?.error) throw new Error(data.error);
+                return data;
+            },
+            async check(manual = false) {
+                const requestId = ++this.checkId;
+                const accountId = Online.user?.id;
+                if (Online.mode !== 'online' || !accountId) return;
+                this.checking = true;
+                this.notice = '';
+                renderAccount();
+                let allowed = false, notice = '';
+                try {
+                    allowed = (await withTimeout(this.call({ action: 'access' }), 10000)).allowed === true;
+                    if (manual && allowed) notice = 'Access confirmed. Open the Mod tab.';
+                } catch (e) {
+                    if (e.code === '42501') {
+                        if (manual) notice = 'No moderator access for ' + (Online.user.email || '') + ' (UID: ' + accountId + '). Check this UID in vb_moderators.';
+                    } else if (e.code === 'PGRST202' || e.code === '42883') {
+                        notice = 'Account permissions are not set up: run the entire supabase/moderation.sql file in SQL Editor, then click Refresh access.';
+                    } else {
+                        notice = 'Account permissions check failed: ' + e.message + '. Click Refresh access to retry.';
+                    }
+                }
+                if (requestId !== this.checkId || Online.mode !== 'online' || Online.user?.id !== accountId) return;
+                this.allowed = allowed;
+                this.checking = false;
+                this.notice = notice;
+                if (!allowed) {
+                    this.generation++;
+                    if (state.activeTab === 'mod') state.activeTab = 'settings';
+                }
+                renderTabBar();
+                rerenderSidebar();
+                renderAccount();
+            },
+            render(container) {
+                const generation = ++this.generation;
+                container.innerHTML = '';
+                if (!this.allowed || Online.mode !== 'online') return;
+                const make = (tag, text, parent = container) => {
+                    const el = document.createElement(tag); el.textContent = text;
+                    el.className = 'block w-full mb-3 p-2 rounded bg-gray-900 text-gray-200 text-xs';
+                    parent.append(el); return el;
+                };
+                make('h2', 'Moderator menu');
+                const search = make('input', ''); search.placeholder = 'Search name or email'; search.maxLength = 200; search.value = this.query;
+                const searchBtn = make('button', 'Search');
+                const status = make('p', ''); status.setAttribute('role', 'status');
+                const list = make('div', '');
+                const prev = make('button', 'Previous page'), next = make('button', 'Next page');
+                const editor = make('div', '');
+                let busy = false;
+                const run = async fn => {
+                    if (busy) return; busy = true; status.textContent = 'Working...';
+                    try { await fn(); if (generation === this.generation) status.textContent = ''; }
+                    catch (e) { if (generation === this.generation) status.textContent = e.message; }
+                    finally { busy = false; }
+                };
+                const load = async () => {
+                    const result = await this.call({ action: 'search', query: this.query, page: this.page });
+                    if (generation !== this.generation) return;
+                    list.replaceChildren(); editor.replaceChildren(); this.userId = null;
+                    prev.disabled = this.page === 0; next.disabled = result.users.length < 25;
+                    for (const user of result.users) {
+                        const button = make('button', `${user.name || 'Player'} - ${user.email || user.id}`, list);
+                        button.onclick = () => run(async () => {
+                            const row = await this.call({ action: 'read', userId: user.id });
+                            if (generation !== this.generation) return;
+                            this.userId = user.id; this.stamp = row.updated_at; editor.replaceChildren();
+                            make('p', user.id, editor);
+                            make('p', 'Have this player sign out before editing. An active game can upload its old save again.', editor);
+                            const json = make('textarea', '', editor); json.rows = 20; json.value = JSON.stringify(row.data, null, 2);
+                            const save = make('button', 'Save JSON', editor);
+                            save.onclick = () => run(async () => {
+                                const data = JSON.parse(json.value);
+                                const result = await this.call({ action: 'save', userId: user.id, data, updated_at: this.stamp });
+                                this.stamp = result.updated_at; alert('Save updated.');
+                            });
+                            const remove = make('button', 'Delete account permanently', editor);
+                            remove.onclick = () => run(async () => {
+                                const confirmation = prompt('This deletes the entire Supabase account and its linked data, including other apps in this project. Type this user ID to confirm:\n' + user.id);
+                                if (confirmation !== user.id) return;
+                                await this.call({ action: 'delete', userId: user.id, confirm: confirmation });
+                                await load();
+                            });
+                        });
+                    }
+                    if (!result.users.length) make('p', 'No users found.', list);
+                };
+                searchBtn.onclick = () => run(async () => { this.query = search.value.trim(); this.page = 0; await load(); });
+                search.onkeydown = e => { if (e.key === 'Enter') searchBtn.click(); };
+                prev.onclick = () => run(async () => { this.page = Math.max(0, this.page - 1); await load(); });
+                next.onclick = () => run(async () => { this.page++; await load(); });
+                run(load);
+            }
+        };
+
+
         // =====================================================================
         //  ONLINE  (website only: Google sign-in + cloud save via Supabase)
         //  Paste the Supabase project's URL and publishable (anon) key here.
@@ -3360,7 +3466,15 @@
             },
 
             playOffline() {
+                Moderation.allowed = false;
+                Moderation.generation++;
+                Moderation.checkId++;
+                Moderation.checking = false;
+                Moderation.notice = '';
+                if (state.activeTab === 'mod') state.activeTab = 'settings';
                 this.mode = 'local';
+                renderTabBar();
+                if (state.activeTab === 'settings') rerenderSidebar();
                 showGate(false);
                 renderAccount();
             },
@@ -3376,6 +3490,7 @@
                 selected.clear();
                 saveGame();
                 await this.flush();
+                Moderation.check();
                 refreshAll();
                 showGate(false);
                 renderAccount();
@@ -3499,7 +3614,9 @@
             if (Online.mode === 'online') {
                 el.innerHTML = `<span class="${Online.error ? 'text-red-400' : 'text-emerald-400'}">${Online.error ? 'Cloud save failed' : 'Saved to cloud'}</span>
                     <span class="text-gray-400">${escapeHtml(Online.name())}</span>
-                    <button onclick="Online.signOut()" class="text-gray-500 hover:text-white underline">Sign out</button>`;
+                    <button onclick="Online.signOut()" class="text-gray-500 hover:text-white underline">Sign out</button>
+                    <button onclick="Moderation.check(true)" ${Moderation.checking ? 'disabled' : ''} class="text-gray-400 hover:text-white underline">${Moderation.checking ? 'Checking access...' : 'Refresh access'}</button>
+                    ${Moderation.notice ? `<span role="status" class="text-amber-300">${escapeHtml(Moderation.notice)}</span>` : ''}`;
             } else {
                 el.innerHTML = `<span class="text-gray-500">Playing offline</span>
                     <button onclick="showGate(true)" class="text-blue-400 hover:text-blue-300 underline">Sign in</button>`;
