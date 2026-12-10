@@ -980,6 +980,7 @@
         const SPIN_ONE_COLUMN = 5;      // more crates than this -> rows split into 2 columns
         const RESULT_HOLD = 1.2;
         const OKAY_DELAY = 0.6;
+        const SPECIAL_HOLD = 3;   // a special pull's celebration closes itself after this many seconds
 
         // =====================================================================
         //  STATE  (everything in here is saved to the browser)
@@ -1811,7 +1812,7 @@
                 flashScreen(best.flash);
                 showBanner(best);
                 if (best.rank >= RARITY.mythic.rank) shakeOverlay();
-                await waitForOkay(okay);
+                await waitForSpecial(overlay, SPECIAL_HOLD * 1000, OKAY_DELAY * 1000);
             } else {
                 await sleep(RESULT_HOLD * 1000);
             }
@@ -2071,6 +2072,25 @@
             overlay.classList.remove('vb-screen-shake');
             void overlay.offsetWidth;
             overlay.classList.add('vb-screen-shake');
+        }
+
+        // A special pull holds for holdMs, or until the player clicks anywhere on the
+        // overlay after skipAfterMs (so a fast clicker doesn't skip it by accident).
+        // No button to aim for: on a Chromebook touchpad that was a pain.
+        function waitForSpecial(overlay, holdMs, skipAfterMs) {
+            return new Promise(resolve => {
+                let canSkip = false, done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    overlay.removeEventListener('pointerdown', onClick);
+                    resolve();
+                };
+                const onClick = () => { if (canSkip) finish(); };
+                overlay.addEventListener('pointerdown', onClick);
+                setTimeout(() => { canSkip = true; }, skipAfterMs);
+                setTimeout(finish, holdMs);
+            });
         }
 
         function waitForOkay(btn) {
