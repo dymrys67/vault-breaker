@@ -1034,6 +1034,9 @@
         const QUENCH_CRACK = [0.10, 0.30];   // crack chance at 0% and at MAXED, straight line between
         const QUENCH_CRACK_LOSS = [0.05, 0.10];
         const QUENCH_SNAP = 0.03;            // this close to MAXED -> MAXED
+        // Each MAXED line on equipped gear (World 2+) raises that stat's cap by this much.
+        // Damage has no cap. A blessed line past MAXED counts the same as MAXED.
+        const CAP_RAISE = { luck: 0.05, sell: 0.05, dshot: 2 };
 
         // Ore Merge: the token side game. Slide a 4x4 board; two matching ores merge
         // into the next tier and pay tokens on the spot. Nothing to lose, no timer.
@@ -1310,7 +1313,7 @@
         function recalcStats() {
             const bonus = { dmg: 0, luck: 0, dshot: 0, sell: 0 };
             equippedGear().forEach(g => g.perks.forEach(p => { bonus[p.stat] += perkValue(g, p); }));
-            const caps = worldInfo().caps;
+            const caps = worldCaps();
             stats = {
                 // Not rounded, so a +18% knife still counts at 1 base damage.
                 power: (1 + upgradeLevel('power')) * (1 + 0.2 * permLevel('power')) * (1 + 0.25 * shardLevel('edge')) * Math.max(0.1, 1 + bonus.dmg / 100),
@@ -1322,7 +1325,16 @@
         }
 
         // The most each stat can reach (shown on the Gear tab).
-        function statCaps() { const c = worldInfo().caps; return { luck: 1 + c.luck, sell: 1 + c.sell, dshot: c.dshot }; }
+        // This world's caps, raised by MAXED lines on equipped gear (World 2+).
+        function worldCaps() {
+            const c = { ...worldInfo().caps };
+            if (currentWorld() < 2) return c;
+            equippedGear().forEach(g => g.perks.forEach(p => {
+                if (!p.cursed && p.q >= 1 && CAP_RAISE[p.stat]) c[p.stat] += CAP_RAISE[p.stat];
+            }));
+            return c;
+        }
+        function statCaps() { const c = worldCaps(); return { luck: 1 + c.luck, sell: 1 + c.sell, dshot: c.dshot }; }
         // True when a stat is within 3% of its max (the screen says "max").
         function nearCap(stat) { const c = statCaps(); return stat === 'luck' || stat === 'sell' ? stats[stat] - 1 >= (c[stat] - 1) * 0.97 : stats.dshot >= c.dshot; }
 
@@ -2754,7 +2766,7 @@
                 <div class="grid grid-cols-4 gap-1 text-center mt-3">
                     ${tiles.map(([k, v, max, full]) => `<div class="rounded-lg bg-gray-900/60 border ${full ? 'border-yellow-600' : 'border-gray-800'} py-1.5"><div class="text-[9px] uppercase text-gray-500 font-bold">${k}</div><div class="text-xs font-mono ${full ? 'text-yellow-300' : 'text-white'}">${v}</div><div class="text-[9px] text-gray-400">${max}</div></div>`).join('')}
                 </div>
-                <div class="text-[10px] text-gray-500 text-center mt-1 mb-6">Luck and Sell give less the closer you get to their max. Double Shot stops at ${caps.dshot}%. Damage has no max.</div>`;
+                <div class="text-[10px] text-gray-500 text-center mt-1 mb-6">Luck and Sell give less the closer you get to their max. Double Shot stops at ${caps.dshot}%. Damage has no max.${currentWorld() >= 2 ? ' Each MAXED line on equipped gear raises that stat\'s max (Quench lines to MAXED with Frost).' : ''}</div>`;
 
             const equippedUids = new Set(Object.values(state.equipped));
             const list = [...state.gear].sort((x, y) =>

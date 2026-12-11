@@ -78,7 +78,8 @@ The worlds become a ladder for your gear:
   - lines already at or past MAXED (q >= 1, including blessed lines past MAXED);
   - cursed lines (only A3's bless lifts curses);
   - items below Legendary.
-- The stat caps still apply to totals, so a quenched loadout can never pass them.
+- **MAXED lines raise the cap** *(owner decision 2026-12-11, after the sim showed why)*. In World 2+, each MAXED line (q >= 1, not cursed) on *equipped* gear raises that stat's cap a little: Luck and Sell caps by a few %, the Double Shot cap by a couple of points. Damage has no cap, so damage lines don't count. A line blessed past MAXED in A3 counts the same as a MAXED one. Gear is limited to 4 equipped items, so the raise is bounded. Totals still respect the (raised) caps.
+  - **Why:** the sim found a typical A2 player already sits near the caps from shards, rebirth upgrades and ordinary gear: Luck about 1.45-1.52 of 1.60, Sell about +57% of +60%, Double Shot 30 of 30. Pushing lines to MAXED then barely helps: A2 went from 2.75 h to 2.65 h even with every locked line MAXED. Raising the cap is what makes quenching matter, and it answers the original complaint that "the item % limit makes everything just take long".
 - It asks for confirmation first (like Reflect), showing the cost, the crack chance and the line's current %.
 
 ### Where it shows up
@@ -116,7 +117,7 @@ New `--check` targets (all existing targets must still pass):
 |---|---|
 | World 2 later rebirths, quenching (hard, typical) | 25-40 min (the current band) |
 | World 2, never quenching | 1.3-1.6x slower than quenching (it's required, but not a wall) |
-| Quenched typical loadout | does not beat the "great" loadout |
+| Quenched typical loadout | does not beat the "great" loadout (never quenched) |
 | End of World 2, typical player | about 1-2 lines at MAXED, not all |
 | Free crate | drops 0 Frost |
 | World 3 | keeps its tested pace (later rebirths 45-60 min). Frost carried into A3 must not break it. |
@@ -139,7 +140,7 @@ New `--check` targets (all existing targets must still pass):
 - A crack lowers q a little, never below 0, and never removes the item or a line.
 - Cost and crack chance rise with q.
 - Can't quench without enough Frost.
-- The stat totals still respect the World 2 caps after heavy quenching.
+- Stat totals respect the raised caps after heavy quenching. The raise counts only MAXED, uncursed, equipped lines of luck, sell and Double Shot, only in World 2+. World 1 caps never move.
 - The gear card shows the snowflake only in World 2+ and only on lines that can be quenched.
 
 ## Left to the builder

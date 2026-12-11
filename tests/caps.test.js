@@ -68,9 +68,10 @@ test('stat caps rise in World 2 (+60% luck/sell, 30% double shot) and stay up in
 });
 
 test('the same gear gives more luck, sell and double shot in World 2', () => {
+    // Lines at 90%, not MAXED: MAXED lines raise the cap in World 2+ (tests/quench.test.js).
     const g = loadGame();
-    const gear = [{ uid: 1, id: 'sunfire_charm', perks: [{ stat: 'sell', v: 80, q: 1 }] },
-                  { uid: 2, id: 'solar_gloves', perks: [{ stat: 'luck', v: 0.8, q: 1 }] }];
+    const gear = [{ uid: 1, id: 'sunfire_charm', perks: [{ stat: 'sell', v: 80, q: 0.9 }] },
+                  { uid: 2, id: 'solar_gloves', perks: [{ stat: 'luck', v: 0.8, q: 0.9 }] }];
     const read = asc => JSON.parse(g.run(`state.ascensions = ${asc}; state.gear = ${JSON.stringify(gear)};
         state.gear.forEach(x => { state.equipped[ITEMS[x.id].slot] = x.uid; }); recalcStats();
         JSON.stringify({ sell: stats.sell, luck: stats.luck })`));
@@ -78,7 +79,7 @@ test('the same gear gives more luck, sell and double shot in World 2', () => {
     assert.ok(w2.sell > w1.sell + 0.05, JSON.stringify([w1, w2]));
     assert.ok(w2.luck > w1.luck + 0.05, JSON.stringify([w1, w2]));
     assert.ok(w2.sell < 1.6 && w2.luck < 1.6);
-    g.run(`state.gear = [{ uid: 3, id: Object.keys(ITEMS).find(id => ITEMS[id].slot === 'pistol' && ITEMS[id].rarity === 'legendary'), perks: [{ stat: 'dshot', v: 40, q: 1 }] }];
+    g.run(`state.gear = [{ uid: 3, id: Object.keys(ITEMS).find(id => ITEMS[id].slot === 'pistol' && ITEMS[id].rarity === 'legendary'), perks: [{ stat: 'dshot', v: 40, q: 0.9 }] }];
            state.equipped = { pistol: 3 }; state.ascensions = 1; recalcStats();`);
     assert.strictEqual(g.run('stats.dshot'), 25);
     g.run('state.ascensions = 2; recalcStats();');

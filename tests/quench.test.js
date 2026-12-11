@@ -164,8 +164,11 @@ test('caps still hold after heavy quenching', () => {
         recalcStats();
     `);
     assert.ok(g.run('state.gear.every(gr => gr.perks.every(p => p.q === 1))'), 'all MAXED');
-    assert.ok(g.run('stats.sell <= 1 + WORLDS[1].caps.sell + 1e-9'), 'sell ' + g.run('stats.sell'));
-    assert.ok(g.run('stats.luck <= 1 + WORLDS[1].caps.luck + 1e-9'), 'luck ' + g.run('stats.luck'));
+    // 4 MAXED sell lines and 4 MAXED luck lines raise both caps by 4 steps, and totals stay under them.
+    near(g.run('statCaps().sell'), 1 + 0.60 + 4 * g.run('CAP_RAISE.sell'), 'raised sell cap');
+    near(g.run('statCaps().luck'), 1 + 0.60 + 4 * g.run('CAP_RAISE.luck'), 'raised luck cap');
+    assert.ok(g.run('stats.sell <= statCaps().sell + 1e-9'), 'sell ' + g.run('stats.sell'));
+    assert.ok(g.run('stats.luck <= statCaps().luck + 1e-9'), 'luck ' + g.run('stats.luck'));
 });
 
 test('bad saved frost loads as 0', () => {
@@ -197,4 +200,59 @@ test('drops popup lists frost', () => {
 
 test('World 2 description mentions quenching', () => {
     assert.ok(/quench/i.test(loadGame().run('WORLDS[1].desc')));
+});
+
+// Equips one Legendary of each slot (uids 1-4) with the given perks, in World w.
+function equipAll(w, perksBySlot) {
+    const g = loadGame();
+    g.run(`
+        state.ascensions = ${w}; state.gear = []; let uid = 1;
+        const want = ${JSON.stringify(perksBySlot)};
+        ['knife', 'gloves', 'pistol', 'charm'].forEach(slot => {
+            const it = Object.values(ITEMS).find(x => x.rarity === 'legendary' && x.slot === slot);
+            state.gear.push({ uid, id: it.id, keep: true, perks: want[slot] || [] });
+            state.equipped[slot] = uid++;
+        });
+        recalcStats();
+    `);
+    return g;
+}
+const M = (stat, extra = {}) => Object.assign({ stat, v: 1, q: 1 }, extra);
+
+test('each MAXED equipped line raises its stat cap in World 2+', () => {
+    const g = equipAll(2, { gloves: [M('luck')], charm: [M('sell')], pistol: [M('dshot')] });
+    const c = g.run('CAP_RAISE');
+    assert.ok(c.luck > 0 && c.sell > 0 && c.dshot > 0);
+    assert.deepStrictEqual(JSON.parse(g.run('JSON.stringify(statCaps())')),
+        { luck: +(1.6 + c.luck).toFixed(10), sell: +(1.6 + c.sell).toFixed(10), dshot: 30 + c.dshot });
+});
+
+test('stats can actually reach past the old cap with MAXED lines', () => {
+    // Huge raw sell: without the raise it would sit just under +60%.
+    const g = equipAll(2, { knife: [M('sell', { v: 500 })], gloves: [M('sell', { v: 500 })], pistol: [M('sell', { v: 500 })], charm: [M('sell', { v: 500 })] });
+    assert.ok(g.run('stats.sell > 1.6'), 'sell ' + g.run('stats.sell'));
+});
+
+test("what doesn't raise the cap", () => {
+    const base = { luck: 1.6, sell: 1.6, dshot: 30 };
+    const caps = g => JSON.parse(g.run('JSON.stringify(statCaps())'));
+    assert.deepStrictEqual(caps(equipAll(2, { gloves: [{ stat: 'luck', v: 1, q: 0.99 }] })), base, 'not quite MAXED');
+    assert.deepStrictEqual(caps(equipAll(2, { knife: [M('dmg')] })), base, 'damage has no cap');
+    assert.deepStrictEqual(caps(equipAll(2, { gloves: [M('luck', { cursed: true, v: -1 })] })), base, 'cursed');
+    assert.deepStrictEqual(caps(equipAll(1, { gloves: [M('luck')] })), { luck: 1.45, sell: 1.45, dshot: 25 }, 'World 1 never moves');
+    const g = equipAll(2, { gloves: [M('luck')] });
+    g.run('state.equipped.gloves = null; recalcStats();');
+    assert.deepStrictEqual(caps(g), base, 'only equipped gear counts');
+});
+
+test('a blessed line past MAXED counts like a MAXED one', () => {
+    const g = equipAll(3, { gloves: [M('luck', { q: 1.08 })] });
+    near(g.run('statCaps().luck'), 1.6 + g.run('CAP_RAISE.luck'));
+});
+
+test('Gear tab explains that MAXED lines raise the max (World 2+ only)', () => {
+    const html = w => { const g = equipAll(w, { gloves: [M('luck')] }); const el = g.run('document.createElement("div")'); g.ctx.__el = el; g.run('renderGearTab(__el)'); return el.innerHTML; };
+    assert.ok(/MAXED line on equipped gear raises/.test(html(2)));
+    assert.ok(html(2).includes('max 1.65x'), 'raised luck max shown');
+    assert.ok(!/MAXED line on equipped gear raises/.test(html(1)));
 });
