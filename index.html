@@ -999,6 +999,20 @@
         const DUST_DROP_CHANCE = 0.006; // per item opened in World 3+ (~18 reflections per World 3 playthrough)
         const WARD_DROP_CHANCE = 0.00015;
 
+        // ---------------------------------------------------------------------
+        //  QUENCHING  (World 2+): spend Frost to push one line of a locked
+        //  Legendary+ item toward MAXED. Never past it (only a bless does that).
+        //  A quench can crack: the line slips back a little. Nothing is destroyed.
+        //  Quench first: an item that has been reflected can't be quenched.
+        // ---------------------------------------------------------------------
+        const FROST_DROP_CHANCE = 0.01;      // per item opened from a paid crate in World 2+
+        const QUENCH_BASE_COST = 10;         // Frost for a line at 0%
+        const QUENCH_COST_GROWTH = 3;        // a line near MAXED costs (1 + this)x as much
+        const QUENCH_STEP = [0.25, 0.40];    // a quench closes this share of the gap to MAXED
+        const QUENCH_CRACK = [0.10, 0.30];   // crack chance at 0% and at MAXED, straight line between
+        const QUENCH_CRACK_LOSS = [0.05, 0.10];
+        const QUENCH_SNAP = 0.03;            // this close to MAXED -> MAXED
+
         // Ore Merge: the token side game. Slide a 4x4 board; two matching ores merge
         // into the next tier and pay tokens on the spot. Nothing to lose, no timer.
         const ORES = [
@@ -1051,6 +1065,7 @@
                 ascensions: 0,
                 shards: 0,
                 dust: 0,                  // Mirror Dust (World 3+, lasts forever)
+                frost: 0,                 // Frost (World 2+, lasts forever): spent on Quenching
                 wards: 0,                 // stop one shatter each (World 3+, last forever)
                 shardPerms: {},           // shard upgrade levels (last forever)
                 migrations: { worlds1: true },   // one-time save upgrades already applied (new games need none)
@@ -1122,7 +1137,7 @@
                 state.loot = (Array.isArray(state.loot) ? state.loot : []).filter(s => s && ITEMS[s.id] && s.count > 0);
                 if (typeof state.ascensions !== 'number') state.ascensions = 0;
                 if (typeof state.shards !== 'number' || isNaN(state.shards)) state.shards = 0;
-                ['dust', 'wards'].forEach(k => { if (typeof state[k] !== 'number' || !(state[k] >= 0)) state[k] = 0; });
+                ['dust', 'wards', 'frost'].forEach(k => { if (typeof state[k] !== 'number' || !(state[k] >= 0)) state[k] = 0; });
                 if (state.rebirths > MAX_REBIRTHS) state.rebirths = MAX_REBIRTHS;   // old saves past R5 can Ascend right away
                 state.gear = (Array.isArray(state.gear) ? state.gear : []).filter(g => g && ITEMS[g.id] && Array.isArray(g.perks));
                 // Pistol rework: old Crit Chance rolls become Double Shot (same ranges, same quality).
@@ -1435,8 +1450,10 @@
                 p.q = p.q + step;
             }
             gear.stars = (gear.stars || 0) + 1;
+            gear.reflected = true;
         }
         function curseGear(gear) {
+            gear.reflected = true;
             const cursed = gear.perks.filter(p => p.cursed).map(p => p.stat);
             const free = Object.keys(PERKS).filter(st => !cursed.includes(st));
             const lines = gear.perks.filter(p => !p.cursed);
@@ -1478,7 +1495,7 @@
             let result;
             if (r < odds.bless) { blessGear(gear); result = 'bless'; }
             else if (r < odds.bless + odds.curse) { curseGear(gear); result = 'curse'; }
-            else if (ward) { state.wards--; result = 'warded'; }
+            else if (ward) { state.wards--; gear.reflected = true; result = 'warded'; }
             else {
                 state.dust += shatterRefund(gear);
                 state.gear = state.gear.filter(g => g.uid !== uid);
@@ -1489,14 +1506,56 @@
             saveGame();
             return result;
         }
-        // World 3+: rare Mirror Dust (more from pricier crates) and very rare Wards.
-        function dropExtras(crate) {
-            const got = { dust: 0, wards: 0 };
-            if (currentWorld() < 3) return got;
-            if (Math.random() < DUST_DROP_CHANCE) {
-                const rung = worldCrates().indexOf(crate);
-                got.dust = 1 + Math.max(0, rung) + Math.floor(Math.random() * 3);
+        // ---- Quenching ----
+        // Reflected items can't be quenched. Old saves have no flag, so stars or a curse count too.
+        function wasReflected(gear) { return !!(gear.reflected || gear.stars > 0 || gear.perks.some(p => p.cursed)); }
+        function canQuench(gear, i) {
+            const p = gear && gear.perks[i];
+            return !!(p && currentWorld() >= 2 && isCool(ITEMS[gear.id]) && isLocked(gear) &&
+                      !wasReflected(gear) && !p.cursed && p.q < 1);
+        }
+        function quenchCost(q) { return Math.round(QUENCH_BASE_COST * (1 + QUENCH_COST_GROWTH * Math.max(0, q))); }
+        function crackChance(q) { return QUENCH_CRACK[0] + (QUENCH_CRACK[1] - QUENCH_CRACK[0]) * Math.min(1, Math.max(0, q)); }
+        // Returns 'quench' | 'crack', or null if nothing happened.
+        function quenchGear(uid, i) {
+            if (spinning || answering) return null;
+            const gear = state.gear.find(g => g.uid === uid);
+            if (!canQuench(gear, i)) return null;
+            const p = gear.perks[i];
+            const cost = quenchCost(p.q);
+            if ((state.frost || 0) < cost) return null;
+            const msg = `Quench ${PERKS[p.stat].name} on ${ITEMS[gear.id].name} for ${cost} Frost?\n\n` +
+                        `Now ${Math.round(p.q * 100)}%. Crack chance ${Math.round(crackChance(p.q) * 100)}% (a crack knocks it back a little).`;
+            if (!confirm(msg)) return null;
+            state.frost -= cost;
+            let result;
+            if (Math.random() < crackChance(p.q)) {
+                p.q = Math.max(0, p.q - randBetween(...QUENCH_CRACK_LOSS));
+                result = 'crack';
+            } else {
+                p.q = p.q + (1 - p.q) * randBetween(...QUENCH_STEP);
+                if (1 - p.q < QUENCH_SNAP) p.q = 1;
+                result = 'quench';
             }
+            const [lo, hi] = perkRange(gear, p.stat);
+            p.v = roundPerk(p.stat, lo + (hi - lo) * p.q);
+            recalcStats();
+            saveGame();
+            return result;
+        }
+
+        // World 2+: Frost from paid crates. World 3+: rare Mirror Dust and very rare Wards.
+        // Pricier crates drop more.
+        function dropExtras(crate) {
+            const got = { dust: 0, wards: 0, frost: 0 };
+            if (currentWorld() < 2) return got;
+            const rung = Math.max(0, worldCrates().indexOf(crate));
+            if (cratePrice(crate) > 0 && Math.random() < FROST_DROP_CHANCE) {
+                got.frost = 1 + rung + Math.floor(Math.random() * 3);
+                state.frost = (state.frost || 0) + got.frost;
+            }
+            if (currentWorld() < 3) return got;
+            if (Math.random() < DUST_DROP_CHANCE) got.dust = 1 + rung + Math.floor(Math.random() * 3);
             if (Math.random() < WARD_DROP_CHANCE) got.wards = 1;
             state.dust = (state.dust || 0) + got.dust;
             state.wards = (state.wards || 0) + got.wards;
@@ -3214,6 +3273,7 @@
                 nextUid: state.nextUid,
                 shards: state.shards || 0,
                 dust: state.dust || 0,
+                frost: state.frost || 0,
                 wards: state.wards || 0,
                 shardPerms: state.shardPerms || {},
                 lockSlots: keepSlots(),
