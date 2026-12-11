@@ -36,6 +36,102 @@ function arg(name, def) {
     const v = process.argv[i + 1];
     return v === undefined || v.startsWith('--') ? true : v;
 }
+// ---------------------------------------------------------------------------
+// Ore Merge. Runs inside the game sandbox (stringified), like the bot.
+// 'think': a casual but sensible player (keeps big ores in a corner, takes merges).
+// 'expert': looks two moves ahead, averaging over where the new ore lands (a strong 2048 player).
+// 'mash':  random arrow keys as fast as the key-spam guard allows (4 moves/s).
+// Returns tokens earned, seconds spent and boards used.
+// ---------------------------------------------------------------------------
+// How often the sim's player takes an Ore Merge break, and for how long (SIM_MERGE="every,break" to try others).
+const [MERGE_EVERY_SEC, MERGE_BREAK_SEC] = (process.env.SIM_MERGE || '600,15').split(',').map(Number);
+const MERGE_PLAYERS = { think: { movesPerSec: 3, newBoardSec: 2 }, expert: { movesPerSec: 3, newBoardSec: 2 }, mash: { movesPerSec: 4, newBoardSec: 1 } };
+function playMerge(strategy, seconds, speed) {
+    const DIRS = ['down', 'left', 'right', 'up'];
+    const empties = b => b.filter(t => !t).length;
+    // Corner play: big ores snake along the bottom row from the bottom-left corner.
+    // One move ahead, scored by a weight grid; 'up' only when nothing else moves.
+    const W = [ 0,  1,  2,  3,
+                7,  6,  5,  4,
+                8,  9, 10, 11,
+               15, 14, 13, 12].map(r => Math.pow(1.6, r));
+    const value = b => b.reduce((a, t, i) => a + (t ? Math.pow(2, t) * W[i] : 0), 0) + empties(b) * 40;
+    function pickThink(board) {
+        let best = null, bestScore = -Infinity;
+        DIRS.forEach(d => {
+            const r = slideBoard(board, d);
+            if (!r.moved) return;
+            const score = value(r.board) - (d === 'up' ? 1e12 : 0);
+            if (score > bestScore) { bestScore = score; best = d; }
+        });
+        return best;
+    }
+    function pickExpert(board) {
+        let best = null, bestScore = -Infinity;
+        DIRS.forEach(d => {
+            const r = slideBoard(board, d);
+            if (!r.moved) return;
+            const cells = []; r.board.forEach((t, i) => { if (!t) cells.push(i); });
+            let total = 0;
+            for (const c of cells) {
+                const b2 = r.board.slice(); b2[c] = 1;
+                let bestNext = -1e15;
+                for (const d2 of DIRS) {
+                    const r2 = slideBoard(b2, d2);
+                    if (!r2.moved) continue;
+                    const v = value(r2.board) - (d2 === 'up' ? 1e12 : 0);
+                    if (v > bestNext) bestNext = v;
+                }
+                total += bestNext;
+            }
+            const score = (cells.length ? total / cells.length : value(r.board)) - (d === 'up' ? 1e12 : 0);
+            if (score > bestScore) { bestScore = score; best = d; }
+        });
+        return best;
+    }
+    const tops = [];
+    let t = 0, boards = 1;
+    const before = state.tokens;
+    while (t < seconds) {
+        if (!canMove(state.merge.board)) { tops.push(Math.max(...state.merge.board)); newMergeBoard(); boards++; t += speed.newBoardSec; continue; }
+        const dir = strategy === 'think' ? pickThink(state.merge.board)
+                  : strategy === 'expert' ? pickExpert(state.merge.board)
+                  : DIRS[Math.floor(Math.random() * 4)];
+        lastMergeAt = 0;
+        mergeMove(dir);
+        t += 1 / speed.movesPerSec;
+    }
+    tops.push(Math.max(...state.merge.board));
+    const avgTop = tops.reduce((a, x) => a + x, 0) / tops.length;
+    return { tokens: state.tokens - before, seconds: t, boards, avgTop: Math.round(avgTop * 10) / 10 };
+}
+
+// The old Miner, for comparison: each key paid 0.5 + 0.05 x combo (no cap), so long combos paid
+// hugely; a slip reset the combo and cost ~1.5s to restart. Players usually built combos of
+// 200-300 before slipping. typical: 1.5 keys/s, combo ~250. strong: 2/s, combo ~500.
+function minerPerMin({ kps, slip }) {
+    const avgCombo = (1 / slip - 1) / 2;
+    const perKey = 0.5 + 0.05 * avgCombo;
+    const runKeys = 1 / slip, runSec = runKeys / kps + 1.5;
+    return Math.round(perKey * runKeys / runSec * 60);
+}
+const MINER_PLAYERS = { typical: { kps: 1.5, slip: 1 / 250 }, strong: { kps: 2, slip: 1 / 500 } };
+
+// Tokens per minute of Ore Merge at World 1 with no upgrades.
+function mergeRates(minutes = 60, speeds = {}) {
+    const out = {};
+    for (const strategy of ['think', 'expert', 'mash']) {
+        const g = loadGame();
+        const r = g.run(`(${playMerge.toString()})('${strategy}', ${minutes * 60}, ${JSON.stringify(speeds[strategy] || MERGE_PLAYERS[strategy])})`);
+        out[strategy] = Math.round(r.tokens / (r.seconds / 60));
+        out[strategy + 'Boards'] = r.boards;
+        out[strategy + 'AvgTopTier'] = r.avgTop;
+    }
+    out.minerTypical = minerPerMin(MINER_PLAYERS.typical);
+    out.minerStrong = minerPerMin(MINER_PLAYERS.strong);
+    return out;
+}
+
 const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 const r2 = x => Math.round(x * 100) / 100;
 
@@ -44,9 +140,12 @@ const r2 = x => Math.round(x * 100) / 100;
 // so every name below is the game's own function or constant.
 // ---------------------------------------------------------------------------
 function bot(opts) {
+    // A quick 15-second merge every 10 minutes of crates. Ore Merge pays more per minute than the
+    // Miner did, so the same tokens the balance was tuned on take much less time.
+    const MERGE_EVERY_SEC = opts.mergeEvery, MERGE_BREAK_SEC = opts.mergeBreak, MERGE_THINK = opts.mergeSpeed;
     const hasWorlds = typeof WORLDS !== 'undefined';
     const T = { t: 0 };
-    const tokensPerSec = 0.2;    // Miner played on the side (~12 tokens/min)
+    let crateTime = 0;           // seconds of crate play since the last Ore Merge break
 
     function crateList() { return CRATES.filter(crateUnlocked).sort((a, b) => a.price - b.price); }
     function bestCrate() { const l = crateList(); return l[l.length - 1]; }
@@ -124,8 +223,13 @@ function bot(opts) {
         };
         for (let i = 0; i < count; i++) { take(); if (Math.random() * 100 < stats.dshot) take(); }
         if (state.gear.length > 40) { bestEquip(); trimGear(); }
-        const dt = clicks / opts.cps + opts.overhead;
-        state.tokens += dt * tokensPerSec * (1 + 0.2 * permLevel('miner')) * (1 + 0.25 * shardLevel('drill'));
+        let dt = clicks / opts.cps + opts.overhead;
+        crateTime += dt;
+        // Ore Merge break (the board carries over between breaks).
+        if (typeof playMerge === 'function' && crateTime >= MERGE_EVERY_SEC) {
+            crateTime = 0;
+            dt += playMerge('think', MERGE_BREAK_SEC, MERGE_THINK).seconds;
+        }
         return dt;
     }
     function lockBest() {
@@ -207,10 +311,11 @@ function scenario({ world, player, loadout, runs = 20, fresh = false, core = fal
         if (process.env.SIM_OVERRIDE) g.run(process.env.SIM_OVERRIDE);
         const carry = fresh ? [] : loadoutFor(g, world, loadout);
         const opts = {
-            ...PLAYERS[player], fresh, carry, limit: LIMIT_H * 3600,
+            ...PLAYERS[player], fresh, carry, limit: LIMIT_H * 3600, mergeSpeed: MERGE_PLAYERS.think, mergeEvery: MERGE_EVERY_SEC, mergeBreak: MERGE_BREAK_SEC,
             ascensions: fresh ? 0 : (world === 1 ? 1 : world),
             shardPerms: fresh ? {} : Object.assign({}, SHARDS_BY_WORLD[world], core ? { core: 1 } : {})
         };
+        g.run(`var playMerge = ${playMerge.toString()};`);
         res.push(g.run(`(${bot.toString()})(${JSON.stringify(opts)})`));
     }
     const segDur = k => med(res.map(r => (r.segs[k] ? r.segs[k].dur : r.total) / 3600));
@@ -328,6 +433,12 @@ function check() {
         want(rf.junkFarmEV < 0, 'junk farming loses dust', rf.junkFarmEV);
         lines.push(`INFO  P(reach 5 stars) = ${rf.pStar5}`);
     } else lines.push('SKIP  reflection targets (reflections not built yet)');
+
+    const m = mergeRates(120);
+    lines.push(`INFO  Ore Merge tokens/min (World 1, no upgrades): casual ${m.think} (top ore ${m.thinkAvgTopTier}), expert ${m.expert} (top ${m.expertAvgTopTier}), mash ${m.mash}; old Miner typical ${m.minerTypical}, strong ${m.minerStrong}`);
+    want(m.think > m.minerTypical * 1.2, 'Casual Ore Merge pays over a combo-250 Miner run', [m.think, m.minerTypical]);
+    want(m.mash < m.think * 0.5, 'Mashing random keys earns under half of casual play', [m.mash, m.think]);
+    want(m.expert < m.think * 5, 'A 2048 expert earns under 5x a casual player (no jackpot boards)', [m.expert, m.think]);
     console.log(lines.join('\n'));
     console.log(fails.length ? `\n${fails.length} target(s) missed` : '\nAll targets met');
     process.exit(fails.length ? 1 : 0);
@@ -337,6 +448,7 @@ if (require.main === module) {
     if (arg('check')) check();
     else if (arg('rarity')) console.log(JSON.stringify(rarity(+arg('world', 2), +arg('samples', 1000000))));
     else if (arg('reflect')) console.log(JSON.stringify(reflectStats()));
+    else if (arg('merge')) console.log(JSON.stringify(mergeRates(+arg('minutes', 60))));
     else {
         const out = scenario({
             world: +arg('world', 1), player: arg('player', 'hard'), loadout: arg('loadout', 'empty'),
@@ -346,4 +458,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { scenario, rarity, reflectStats };
+module.exports = { scenario, rarity, reflectStats, mergeRates };

@@ -57,7 +57,11 @@ As a result, new players get stuck early. The balance sim also assumed everyone 
 
 ## Pay and balance
 
-- **Pay scales with the world.** Tokens per merge are multiplied by the world's `tokenCost` (1x, 12x, 25x), so a minute of merging is worth the same in every world.
+- **Tuned numbers (from the sim):** making a tier-2 ore pays 0.035 tokens. Each tier up pays 5x more until Ruby (tier 8: about 550 tokens), then only 2x more per tier (Void Crystal: about 4,400). The steep part makes mashing lose. The soft top stops 2048 experts from maxing every token upgrade with one board, since past Ruby a bigger ore pays the same per move. Moves less than 250 ms apart are ignored (at most 4 moves a second).
+- **What "better than the Miner" means:** the Miner's combo had no cap and each key paid 0.5 + 0.05 x combo, so long combos paid hugely (a run of N keys pays 0.5N + 0.025N^2). Players usually built combos of 200-300 before slipping (from the owner). At 1.5 keys a second that is about 490-715 tokens a minute; a combo-500 run at 2 keys a second is about 1,550.
+- **Sim results (World 1, no upgrades, tokens per minute):** casual player about 750-860, expert (thinks two moves ahead) about 2,800-3,000, random mashing about 340-360. Casual play beats a combo-250 Miner run (about 600).
+- **Same tokens, less time:** the balance was tuned on the Miner's token supply. Because Ore Merge pays more per minute, the sim's player now takes a quick 15-second merge every 10 minutes of crates (the board carries over between breaks). That gives World 2/3 rebirth times matching the Miner version (World 2 later rebirths 46-49 min vs 47; World 3 51-55 vs 55). Someone who merges for a full minute every 10 minutes moves faster (World 2 later rebirths about 34 min), as heavy combo grinders did with the Miner.
+- **Pay is the same in every world** (changed during the build). The first plan was to multiply pay by each world's `tokenCost` (1x, 12x, 25x). The sim showed that made World 2 and 3 rebirths about 40% faster, because their balance counts on token upgrades being scarce there, as they were with the Miner. With flat pay, World 2/3 stay where they were tested.
 - **Target:** about **1 minute of Ore Merge per 10 minutes of crate play** gives the tokens the balance sim assumed. So roughly 5 minutes of merging per ~50-minute run.
   - Tune with a bot in the sim that plays merge with a simple strategy at a realistic move speed of about 3 moves a second.
   - Also check that random mashing earns well under half as much per minute.
@@ -85,10 +89,10 @@ As a result, new players get stuck early. The balance sim also assumed everyone 
 
 - **Core moves:** a slide merges correctly; one move never merges the same tile twice; and a new ore appears only after a move that changed the board.
 - **Board full:** no moves left means board-full is detected, and New Board resets the board but not your tokens.
-- **Pay:** pays by tier and scales with world and upgrades.
+- **Pay:** pays by tier (steep to Ruby, 2x per tier after) and scales with upgrades; the same in every world.
 - **Saving:** the board survives a save and load and a rebirth.
 - **Miner removal:** the Miner is gone and old saves with miner fields still load.
-- **Sim:** `--check` still passes, plus the new merge pay checks (beats Miner; mashing earns well under half).
+- **Sim:** `--check` still passes, plus the new merge pay checks (casual beats a combo-250 Miner run by 20%+; mashing earns under half of casual play; an expert earns under 5x casual).
 
 ## Left to the builder
 

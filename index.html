@@ -124,17 +124,13 @@
         .vb-world-sub { animation: vb-world-sub .8s ease-out both; }
         @keyframes vb-world-sub { 0% { opacity: 0; transform: translateY(12px); } 100% { opacity: 1; transform: translateY(0); } }
 
-        /* Miner terminal */
-        .cyber-grid {
-            background-image: linear-gradient(rgba(16, 185, 129, 0.1) 1px, transparent 1px),
-                              linear-gradient(90deg, rgba(16, 185, 129, 0.1) 1px, transparent 1px);
-            background-size: 20px 20px;
-        }
-        @keyframes scanline { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
-        .scanline-bar {
-            background: linear-gradient(to bottom, transparent, rgba(16, 185, 129, 0.4), transparent);
-            animation: scanline 3s linear infinite;
-        }
+        /* Ore Merge */
+        .vb-ore-pop { animation: vb-ore-pop .22s ease-out; }
+        @keyframes vb-ore-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+        .vb-ore-spawn { animation: vb-ore-spawn .18s ease-out; }
+        @keyframes vb-ore-spawn { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .vb-ore-gain { animation: vb-ore-gain .7s ease-out forwards; }
+        @keyframes vb-ore-gain { 0% { opacity: 0; transform: translate(-50%, 0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -28px); } }
     </style>
 </head>
 <body class="bg-[#0a0b14] text-gray-200 h-screen flex flex-col select-none overflow-hidden">
@@ -351,6 +347,22 @@
             </div>
 
             <div class="space-y-4 text-sm text-gray-300 max-h-[60vh] overflow-y-auto custom-scrollbar pr-2">
+                <div class="bg-gray-900 p-3 rounded-lg border border-emerald-700">
+                    <div class="font-bold text-emerald-300 mb-1"><i data-lucide="gem" class="w-3 h-3 inline mr-1"></i> NEW: ORE MERGE (THE MINER IS GONE)</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>The Miner is gone. The new Ores tab is how you get tokens now.</li>
+                        <li>Slide the ores with the arrow keys or WASD. Two of the same merge into the next ore and pay tokens right away.</li>
+                        <li>No combo to lose and no timer. Take your time: bigger ores pay way more than spamming keys.</li>
+                        <li>It pays more per minute than a 300 combo on the Miner, so a quick merge now and then is enough. Your board stays when you rebirth or ascend.</li>
+                        <li>Ore Yield (rebirth perk) and Deep Drill (shard upgrade) now boost Ore Merge.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                    <div class="font-bold text-blue-300 mb-1"><i data-lucide="mouse-pointer-click" class="w-3 h-3 inline mr-1"></i> NO MORE OKAY BUTTON ON CRATES</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Big pulls now show for a few seconds and close by themselves. Click anywhere to skip.</li>
+                    </ul>
+                </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-sky-700">
                     <div class="font-bold text-sky-300 mb-1"><i data-lucide="globe" class="w-3 h-3 inline mr-1"></i> WORLDS</div>
                     <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
@@ -469,13 +481,6 @@
                         <li>Spend RP on permanent upgrades that last forever.</li>
                         <li>Lock your best gear to keep it. Locked gear sells for $0.</li>
                         <li>You get 1 more keep slot each rebirth (up to 4).</li>
-                    </ul>
-                </div>
-                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
-                    <div class="font-bold text-red-400 mb-1"><i data-lucide="pickaxe" class="w-3 h-3 inline mr-1"></i> THE MINER IS BACK</div>
-                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
-                        <li>Type the letter to mine tokens. Combos pay more.</li>
-                        <li>Tokens buy Parallel Processing and Overclocking.</li>
                     </ul>
                 </div>
             </div>
@@ -921,7 +926,7 @@
         const PERM_UPGRADES = [
             { id: 'power',  name: 'Heavy Hands',        desc: '+20% click damage',                   icon: 'hammer',        baseCost: 2,  costMult: 1.5 },
             { id: 'luck',   name: 'Karma Chip',         desc: '+0.05 luck',                          icon: 'clover',        baseCost: 3,  costMult: 1.6 },
-            { id: 'miner',  name: 'Miner Overclock',    desc: '+20% tokens from the Miner',          icon: 'pickaxe',       baseCost: 2,  costMult: 1.5 },
+            { id: 'miner',  name: 'Ore Yield',          desc: '+20% tokens from Ore Merge',          icon: 'gem',       baseCost: 2,  costMult: 1.5 },
             { id: 'market', name: 'Market Connections', desc: '-4% crate prices',                    icon: 'badge-percent', baseCost: 4,  costMult: 1.8, max: 5 },
             { id: 'start',  name: 'Head Start',         desc: 'Start each run with credits',         icon: 'rocket',        baseCost: 1,  costMult: 2,   max: 5 },
             { id: 'memory', name: 'Memory Core',        desc: 'Keep token upgrades when you rebirth', icon: 'hard-drive',   baseCost: 12, costMult: 1,   max: 1 }
@@ -942,7 +947,7 @@
             { id: 'edge',     name: 'Eternal Edge',  desc: '+25% click damage',                          icon: 'swords',     baseCost: 4,  costMult: 1.5 },
             { id: 'fate',     name: 'Fate Weaver',   desc: '+0.10 luck',                                 icon: 'sparkles',   baseCost: 5,  costMult: 1.6 },
             { id: 'golden',   name: 'Golden Touch',  desc: '+15% sell value',                            icon: 'coins',      baseCost: 4,  costMult: 1.5 },
-            { id: 'drill',    name: 'Deep Drill',    desc: '+25% tokens from the Miner',                 icon: 'pickaxe',    baseCost: 3,  costMult: 1.5 },
+            { id: 'drill',    name: 'Deep Drill',    desc: '+25% tokens from Ore Merge',                 icon: 'pickaxe',    baseCost: 3,  costMult: 1.5 },
             { id: 'echo',     name: 'Rebirth Echo',  desc: 'Start each ascension with +3 RP',            icon: 'repeat',     baseCost: 4,  costMult: 1.7, max: 5 },
             { id: 'core',     name: 'Eternal Core',  desc: 'Keep token upgrades when you ascend (a quarter of Parallel Processing in a new world)', icon: 'hard-drive', baseCost: 15, costMult: 1,   max: 1 },
         ];
@@ -968,10 +973,26 @@
         const DUST_DROP_CHANCE = 0.006; // per item opened in World 3+ (~18 reflections per World 3 playthrough)
         const WARD_DROP_CHANCE = 0.00015;
 
-        // Miner (same numbers as the old game)
-        const MINER_BASE = 0.5;
-        const MINER_COMBO_BONUS = 0.05;
-        const MINER_DRAIN = 1.2;   // timer % lost every 30ms (about 2.5s per letter)
+        // Ore Merge: the token side game. Slide a 4x4 board; two matching ores merge
+        // into the next tier and pay tokens on the spot. Nothing to lose, no timer.
+        const ORES = [
+            { name: 'Coal',         kind: 'coal',     c: ['#18181b', '#a1a1aa'] },
+            { name: 'Copper',       kind: 'chunk',    c: ['#b45309', '#fdba74'] },
+            { name: 'Iron',         kind: 'chunk',    c: ['#7c2d12', '#d6a38a'] },
+            { name: 'Silver',       kind: 'chunk',    c: ['#94a3b8', '#ffffff'] },
+            { name: 'Gold',         kind: 'chunk',    c: ['#ca8a04', '#fef08a'] },
+            { name: 'Jade',         kind: 'cabochon', c: ['#047857', '#6ee7b7'] },
+            { name: 'Amethyst',     kind: 'point',    c: ['#6d28d9', '#c4b5fd'] },
+            { name: 'Ruby',         kind: 'step',     c: ['#be123c', '#fda4af'] },
+            { name: 'Sapphire',     kind: 'oval',     c: ['#1d4ed8', '#93c5fd'] },
+            { name: 'Diamond',      kind: 'brilliant', c: ['#67e8f9', '#ffffff'] },
+            { name: 'Void Crystal', kind: 'void',     c: ['#581c87', '#f0abfc'] }
+        ];
+        const MERGE_PAY_BASE = 0.035;  // tokens for making a tier 2 ore (tuned so casual play beats a combo-300 Miner run)
+        const MERGE_PAY_GROWTH = 5;    // each tier up pays 5x more: big ores are where the tokens are (mashing loses)
+        const MERGE_SOFT_TIER = 8;     // past Ruby each tier pays only 2x more (same tokens per move, no jackpot boards)
+        const MERGE_LOCK_MS = 250;     // ignore moves closer together than this (key-spam guard; max 4 moves/s)
+        const MERGE_TIER2_CHANCE = 0.1;   // a new ore is sometimes Copper instead of Coal
 
         // Spinner timing (seconds)
         const SPIN_TIME = 3.2;
@@ -994,7 +1015,8 @@
                 activeCrate: 'scrap',
                 hp: CRATE.scrap.hp,
                 upgrades: {},
-                stats: { opened: 0, earned: 0, bestCombo: 0 },
+                stats: { opened: 0, earned: 0 },
+                merge: freshMerge(),      // Ore Merge board (lasts forever, like a side game should)
                 loot: [],                 // plain items: { id, count }
                 gear: [],                 // cool items: { uid, id, perks: [{ stat, v, q }] }
                 equipped: { knife: null, gloves: null, pistol: null, charm: null },
@@ -1087,6 +1109,8 @@
                 state.migrations = { ...(saved.migrations || {}) };
                 migrateWorlds1(state);
                 fixActiveCrate();
+                state.merge = cleanMerge(saved.merge);
+                if (state.activeTab === 'miner') state.activeTab = 'merge';   // the Miner became Ore Merge
                 if (typeof state.tokens !== 'number' || isNaN(state.tokens)) state.tokens = 0;
                 // Clamp upgrades to their current max (e.g. multi-open capped at 10 crates)
                 UPGRADES.forEach(u => { if (u.max !== undefined && upgradeLevel(u.id) > u.max) state.upgrades[u.id] = u.max; });
@@ -2197,7 +2221,7 @@
             { id: 'store',     label: 'Shop',   icon: 'shopping-bag', render: renderStoreTab },
             { id: 'inventory', label: 'Loot',   icon: 'layout-grid',  render: renderInventoryTab },
             { id: 'gear',      label: 'Gear',   icon: 'swords',       render: renderGearTab },
-            { id: 'miner',     label: 'Miner',  icon: 'pickaxe',      render: renderMinerTab },
+            { id: 'merge',     label: 'Ores',   icon: 'gem',          render: renderMergeTab },
             { id: 'rebirth',   label: 'Rebirth', icon: 'crown',       render: renderRebirthTab },
             { id: 'study',     label: 'Study',  icon: 'graduation-cap', render: renderStudyTab },
             { id: 'settings',  label: 'Cfg',    icon: 'sliders',      render: renderSettingsTab },
@@ -2218,7 +2242,6 @@
 
         function switchTab(tabId) {
             if (tabId === 'mod' && (!Moderation.allowed || Online.mode !== 'online')) return;
-            if (tabId !== 'miner' && miner.active) stopMiner('IDLE');
             state.activeTab = tabId;
             confirmSellUid = null;
             renderTabBar();
@@ -2352,7 +2375,7 @@
             container.innerHTML =
                 sectionTitle('Credit Upgrades') +
                 `<div class="space-y-3 mb-6">${UPGRADES.filter(u => u.currency === 'credits').map(card).join('')}</div>` +
-                sectionTitle('Token Upgrades', `<div class="text-[10px] text-gray-600">Earn tokens in the Miner</div>`) +
+                sectionTitle('Token Upgrades', `<div class="text-[10px] text-gray-600">Earn tokens in Ore Merge</div>`) +
                 `<div class="space-y-3 pb-8">${UPGRADES.filter(u => u.currency === 'tokens').map(card).join('')}</div>`;
         }
 
@@ -2681,99 +2704,230 @@
             rerenderSidebar();
         }
 
-        // ---- MINER TAB ----
-        const miner = { active: false, target: '', timer: 100, combo: 0, status: 'IDLE', lastCombo: 0, interval: null };
-        const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+        // ---- ORE MERGE TAB ----
+        // board: 16 cells, row by row. 0 = empty, otherwise the ore tier (1 = Coal ... 11 = Void Crystal).
+        const MERGE_KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+                             a: 'left', d: 'right', w: 'up', s: 'down', A: 'left', D: 'right', W: 'up', S: 'down' };
+        let lastMergeAt = 0;   // time of the last accepted move (key-spam guard)
+        let mergeFx = null;    // what the next render should animate: { merged: [cells], spawned, gain }
 
-        function minerReward() { return (MINER_BASE + miner.combo * MINER_COMBO_BONUS) * (1 + 0.2 * permLevel('miner')) * (1 + 0.25 * shardLevel('drill')); }
-
-        function renderMinerTab(container) {
-            let body;
-            if (miner.active) {
-                body = `
-                    <div class="text-gray-500 mb-2 text-[10px] uppercase tracking-widest">Target Key</div>
-                    <div class="w-24 h-24 flex items-center justify-center bg-gray-900 rounded-xl border-2 border-green-500/50 text-5xl font-bold text-white mb-6 shadow-[0_0_20px_rgba(34,197,94,0.3)] relative overflow-hidden">
-                        <div class="absolute inset-0 scanline-bar pointer-events-none"></div>
-                        <span id="miner-target">${miner.target.toUpperCase()}</span>
-                    </div>
-                    <div class="w-full bg-gray-900 h-2 rounded-full overflow-hidden border border-gray-800">
-                        <div id="miner-bar" class="h-full bg-green-500 shadow-[0_0_10px_#22c55e]" style="width:${miner.timer}%"></div>
-                    </div>
-                    <div class="mt-4 text-[10px] text-center text-gray-400">Type the letter before the bar runs out</div>`;
-            } else {
-                const fail = miner.status === 'FAIL'
-                    ? `<div class="text-red-500 font-bold mb-2 flex items-center gap-2"><i data-lucide="x" class="w-4 h-4"></i> SEQUENCE FAILED</div>
-                       <div class="text-gray-500 mb-6 text-[10px]">Combo reached: ${miner.lastCombo}</div>`
-                    : '';
-                body = `${fail}
-                    <button onclick="startMiner()" class="px-8 py-3 bg-green-900/20 text-green-400 border border-green-800 hover:bg-green-900/40 hover:border-green-600 rounded-lg transition-all uppercase tracking-widest font-bold">Initialize</button>
-                    <div class="mt-3 text-[10px] text-gray-600">or press Enter</div>`;
+        // The cells of each line, in the order ores slide toward.
+        function mergeLines(dir) {
+            const lines = [];
+            for (let i = 0; i < 4; i++) {
+                const line = [];
+                for (let j = 0; j < 4; j++) {
+                    if (dir === 'left')  line.push(i * 4 + j);
+                    if (dir === 'right') line.push(i * 4 + 3 - j);
+                    if (dir === 'up')    line.push(j * 4 + i);
+                    if (dir === 'down')  line.push((3 - j) * 4 + i);
+                }
+                lines.push(line);
             }
-            container.innerHTML = `
-                <div class="bg-black border-2 border-gray-800 rounded-xl p-6 font-mono text-xs text-green-500 h-full min-h-[420px] flex flex-col relative overflow-hidden">
-                    <div class="absolute inset-0 cyber-grid opacity-20 pointer-events-none"></div>
-                    <div class="mb-6 opacity-80 leading-relaxed relative z-10">
-                        <div class="text-green-400 font-bold mb-2">SYSTEM UPLINK ESTABLISHED</div>
-                        <div>&gt; PROTOCOL: SEQUENCE_MATCH</div>
-                        <div id="miner-combo" class="${miner.combo > 0 ? 'text-yellow-400' : ''}">&gt; COMBO: ${miner.combo}x</div>
-                        <div id="miner-reward">&gt; REWARD: ${minerReward().toFixed(2)} TOKENS</div>
-                        <div>&gt; BEST COMBO: ${state.stats.bestCombo}x</div>
-                        <div class="mt-2 text-gray-500">&gt; STATUS: ${miner.active ? '<span class="text-green-500 animate-pulse">ACTIVE</span>' : 'STANDBY'}</div>
-                    </div>
-                    <div class="flex-1 flex flex-col items-center justify-center relative z-10">${body}</div>
-                </div>`;
+            return lines;
         }
 
-        function newMinerTarget() {
-            let t;
-            do { t = pick(LETTERS); } while (t === miner.target);
-            miner.target = t;
-            miner.timer = 100;
+        // Slide every ore one way. Each ore merges at most once per move, and the top tier never merges.
+        // Returns { board, merged: [tiers made], mergedAt: [cells], moved }.
+        function slideBoard(board, dir) {
+            const out = board.slice();
+            const merged = [], mergedAt = [];
+            mergeLines(dir).forEach(cells => {
+                const ores = cells.map(c => board[c]).filter(Boolean);
+                const result = [];
+                for (let k = 0; k < ores.length; k++) {
+                    if (k + 1 < ores.length && ores[k] === ores[k + 1] && ores[k] < ORES.length) {
+                        result.push(ores[k] + 1);
+                        merged.push(ores[k] + 1);
+                        mergedAt.push(cells[result.length - 1]);
+                        k++;
+                    } else {
+                        result.push(ores[k]);
+                    }
+                }
+                cells.forEach((c, k) => { out[c] = result[k] || 0; });
+            });
+            return { board: out, merged, mergedAt, moved: out.some((t, i) => t !== board[i]) };
         }
 
-        function startMiner() {
-            if (miner.active) return;
-            miner.active = true;
-            miner.status = 'ACTIVE';
-            miner.combo = 0;
-            miner.target = '';
-            newMinerTarget();
-            rerenderSidebar();
-            clearInterval(miner.interval);
-            miner.interval = setInterval(() => {
-                miner.timer -= MINER_DRAIN;
-                if (miner.timer <= 0) return stopMiner('FAIL');
-                const bar = document.getElementById('miner-bar');
-                if (bar) bar.style.width = miner.timer + '%';
-            }, 30);
+        function canMove(board) {
+            for (let i = 0; i < 16; i++) {
+                if (!board[i]) return true;
+                const right = i % 4 < 3 ? board[i + 1] : 0, below = i < 12 ? board[i + 4] : 0;
+                if (board[i] < ORES.length && (board[i] === right || board[i] === below)) return true;
+            }
+            return false;
         }
 
-        function stopMiner(status) {
-            clearInterval(miner.interval);
-            miner.active = false;
-            miner.status = status;
-            miner.lastCombo = miner.combo;
-            miner.combo = 0;
+        // Drop a new Coal (sometimes Copper) into a random empty cell. Returns the cell, or -1.
+        function spawnOre(board) {
+            const empty = [];
+            board.forEach((t, i) => { if (!t) empty.push(i); });
+            if (!empty.length) return -1;
+            const cell = empty[Math.floor(Math.random() * empty.length)];
+            board[cell] = Math.random() < MERGE_TIER2_CHANCE ? 2 : 1;
+            return cell;
+        }
+
+        function freshMerge() {
+            const board = Array(16).fill(0);
+            spawnOre(board); spawnOre(board);
+            return { board, earned: 0, best: 0 };
+        }
+
+        // A saved board from an old or broken save: keep it if it's valid, otherwise start fresh.
+        function cleanMerge(saved) {
+            const m = saved && typeof saved === 'object' ? saved : {};
+            const ok = Array.isArray(m.board) && m.board.length === 16 &&
+                       m.board.every(t => Number.isInteger(t) && t >= 0 && t <= ORES.length) && m.board.some(Boolean);
+            const fresh = freshMerge();
+            return {
+                board: ok ? m.board.slice() : fresh.board,
+                earned: ok && typeof m.earned === 'number' && m.earned >= 0 ? m.earned : 0,
+                best: Number.isInteger(m.best) && m.best >= 0 && m.best <= ORES.length ? m.best : 0
+            };
+        }
+
+        // Tokens for making an ore of this tier. The same in every world (like the old Miner: the
+        // World 2/3 balance counts on token upgrades costing more there), boosted by upgrades.
+        function mergePay(tier) {
+            const steep = Math.min(tier, MERGE_SOFT_TIER) - 2, soft = Math.max(0, tier - MERGE_SOFT_TIER);
+            return MERGE_PAY_BASE * Math.pow(MERGE_PAY_GROWTH, steep) * Math.pow(2, soft) *
+                   (1 + 0.2 * permLevel('miner')) * (1 + 0.25 * shardLevel('drill'));
+        }
+
+        function newMergeBoard() {
+            const best = state.merge.best;
+            state.merge = freshMerge();
+            state.merge.best = best;
+            mergeFx = null;
+        }
+
+        // One move. Returns the tokens earned, or null if the move was ignored (too soon, or nothing slid).
+        function mergeMove(dir) {
+            const now = Date.now();
+            if (now - lastMergeAt < MERGE_LOCK_MS) return null;
+            const r = slideBoard(state.merge.board, dir);
+            if (!r.moved) return null;
+            lastMergeAt = now;
+            const gain = r.merged.reduce((sum, t) => sum + mergePay(t), 0);
+            const spawned = spawnOre(r.board);
+            state.merge.board = r.board;
+            state.merge.earned += gain;
+            state.merge.best = Math.max(state.merge.best, ...r.merged, 0);
+            state.tokens += gain;
+            mergeFx = { merged: r.mergedAt, spawned, gain };
+            return gain;
+        }
+
+        // Keyboard / button input: move, then redraw the tab and the token counter.
+        function mergeInput(dir) {
+            if (mergeMove(dir) === null) return;
+            updateHUD();
+            if (state.activeTab === 'merge') rerenderSidebar();
+        }
+
+        function mergeNewBoardClick() {
+            newMergeBoard();
             saveGame();
-            if (state.activeTab === 'miner') rerenderSidebar();
+            rerenderSidebar();
         }
 
-        function minerKey(key) {
-            if (key === miner.target) {
-                state.tokens += minerReward();
-                miner.combo++;
-                if (miner.combo > state.stats.bestCombo) state.stats.bestCombo = miner.combo;
-                newMinerTarget();
-                updateHUD();
-                document.getElementById('miner-target').innerText = miner.target.toUpperCase();
-                document.getElementById('miner-bar').style.width = '100%';
-                const combo = document.getElementById('miner-combo');
-                combo.innerHTML = `&gt; COMBO: ${miner.combo}x`;
-                combo.className = 'text-yellow-400';
-                document.getElementById('miner-reward').innerHTML = `&gt; REWARD: ${minerReward().toFixed(2)} TOKENS`;
-            } else {
-                stopMiner('FAIL');
-            }
+        // ---- Ore art (SVG): rough chunks for metals, cut gems for gems, a crystal cluster for Void ----
+        function oreSvg(tier, size = 40) {
+            const ore = ORES[tier - 1];
+            const [dark, light] = ore.c;
+            const id = 'ore' + tier;
+            const grad = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>`;
+            const rock = `<polygon points="8,16 15,7 27,6 35,14 34,28 24,35 11,33 5,24" fill="#27272a" stroke="#52525b" stroke-width="1.2"/>`;
+            const shine = (x, y) => `<path d="M${x} ${y - 4} L${x + 1} ${y - 1} L${x + 4} ${y} L${x + 1} ${y + 1} L${x} ${y + 4} L${x - 1} ${y + 1} L${x - 4} ${y} L${x - 1} ${y - 1} Z" fill="#ffffff"/>`;
+            const shapes = {
+                coal: `<polygon points="8,16 15,7 27,6 35,14 34,28 24,35 11,33 5,24" fill="#111113" stroke="#3f3f46" stroke-width="1.2"/>
+                       <polygon points="15,7 27,6 22,15 12,15" fill="#3f3f46"/>
+                       <polygon points="27,6 35,14 28,20 22,15" fill="#27272a"/>
+                       <polygon points="12,15 22,15 28,20 20,27 9,23" fill="#1c1c1f"/>
+                       <polygon points="16,9 23,8 19,12" fill="#ffffff" opacity=".35"/>
+                       <polygon points="29,10 32,14 28,16" fill="#ffffff" opacity=".18"/>`,
+                chunk: rock + `<polygon points="11,18 17,11 23,14 19,22" fill="url(#${id})"/>
+                        <polygon points="22,22 29,17 31,25 25,29" fill="url(#${id})"/>
+                        <polygon points="12,26 17,24 18,30 13,30" fill="url(#${id})"/>
+                        <polygon points="15,9 25,8 20,11" fill="#ffffff" opacity=".25"/>`,
+                cabochon: `<ellipse cx="20" cy="21" rx="14" ry="12" fill="url(#${id})" stroke="${light}" stroke-width="1"/>
+                           <ellipse cx="20" cy="23" rx="10" ry="7" fill="${dark}" opacity=".35"/>
+                           <ellipse cx="15" cy="15" rx="5" ry="2.6" fill="#ffffff" opacity=".55" transform="rotate(-20 15 15)"/>`,
+                point: `<polygon points="12,16 15,20 15,34 9,34 9,20" fill="url(#${id})" opacity=".8"/>
+                        <polygon points="20,3 27,11 27,32 20,37 13,32 13,11" fill="url(#${id})" stroke="${light}" stroke-width="1"/>
+                        <polyline points="13,11 20,15 27,11" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width=".8"/>
+                        <line x1="20" y1="15" x2="20" y2="37" stroke="#ffffff" stroke-opacity=".3" stroke-width=".8"/>
+                        <polygon points="20,3 24,9 20,12" fill="#ffffff" opacity=".6"/>`,
+                step: `<polygon points="13,6 27,6 34,13 34,27 27,34 13,34 6,27 6,13" fill="url(#${id})" stroke="${light}" stroke-width="1"/>
+                       <polygon points="16,12 24,12 28,16 28,24 24,28 16,28 12,24 12,16" fill="${dark}" opacity=".45" stroke="#ffffff" stroke-opacity=".4" stroke-width=".7"/>
+                       <path d="M13 6 L16 12 M27 6 L24 12 M34 13 L28 16 M34 27 L28 24 M27 34 L24 28 M13 34 L16 28 M6 27 L12 24 M6 13 L12 16" stroke="#ffffff" stroke-opacity=".35" stroke-width=".7"/>
+                       <polygon points="16,8 22,8 18,11" fill="#ffffff" opacity=".6"/>`,
+                oval: `<ellipse cx="20" cy="20" rx="12" ry="15" fill="url(#${id})" stroke="${light}" stroke-width="1"/>
+                       <polygon points="20,8 27,20 20,32 13,20" fill="${dark}" opacity=".4" stroke="#ffffff" stroke-opacity=".45" stroke-width=".7"/>
+                       <path d="M20 5 L20 8 M8 20 L13 20 M32 20 L27 20 M20 35 L20 32" stroke="#ffffff" stroke-opacity=".4" stroke-width=".7"/>
+                       <ellipse cx="15" cy="12" rx="3" ry="4.5" fill="#ffffff" opacity=".45" transform="rotate(25 15 12)"/>`,
+                brilliant: `<polygon points="9,14 15,7 25,7 31,14 20,35" fill="url(#${id})" stroke="${light}" stroke-width="1"/>
+                            <polygon points="9,14 31,14 20,35" fill="${dark}" opacity=".3"/>
+                            <polyline points="15,7 13,14 20,35 27,14 25,7" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width=".8"/>
+                            <polyline points="15,7 20,14 25,7" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width=".8"/>
+                            <line x1="9" y1="14" x2="31" y2="14" stroke="#ffffff" stroke-opacity=".7" stroke-width=".8"/>
+                            ${shine(31, 7)}${shine(9, 27)}`,
+                void: `<polygon points="20,3 25,17 20,36 15,17" fill="url(#${id})" stroke="${light}" stroke-width="1"/>
+                       <polygon points="10,12 15,20 13,34 7,22" fill="url(#${id})" opacity=".85"/>
+                       <polygon points="30,10 34,21 28,33 25,20" fill="url(#${id})" opacity=".85"/>
+                       <polygon points="20,3 22,12 18,12" fill="#ffffff" opacity=".8"/>
+                       <circle cx="20" cy="20" r="17" fill="none" stroke="${light}" stroke-opacity=".35" stroke-width="1"/>`
+            };
+            const body = shapes[ore.kind];
+            const glow = tier >= 6 ? `filter:drop-shadow(0 0 ${tier >= 10 ? 6 : 3}px ${light}88)` : '';
+            return `<svg viewBox="0 0 40 40" width="${size}" height="${size}" style="${glow}">${grad}${body}</svg>`;
+        }
+
+        function renderMergeTab(container) {
+            const m = state.merge;
+            const fx = mergeFx;
+            mergeFx = null;
+            const full = !canMove(m.board);
+            const cells = m.board.map((t, i) => {
+                if (!t) return `<div class="rounded-lg bg-gray-950/60 aspect-square"></div>`;
+                const ore = ORES[t - 1];
+                const anim = fx && fx.merged.includes(i) ? 'vb-ore-pop' : fx && fx.spawned === i ? 'vb-ore-spawn' : '';
+                return `<div class="rounded-lg aspect-square flex flex-col items-center justify-center border ${anim}"
+                             style="background:${ore.c[0]}26;border-color:${ore.c[1]}55">
+                            ${oreSvg(t, 34)}
+                            <div class="text-[8px] font-bold uppercase tracking-wide mt-0.5" style="color:${ore.c[1]}">${ore.name}</div>
+                        </div>`;
+            }).join('');
+            const gain = fx && fx.gain > 0
+                ? `<div class="vb-ore-gain absolute left-1/2 top-2 z-10 text-sm font-black text-yellow-300 font-orbitron pointer-events-none">+${formatNumber(fx.gain)}</div>` : '';
+            const fullBox = full ? `
+                <div class="absolute inset-0 z-20 rounded-xl bg-black/75 flex flex-col items-center justify-center text-center gap-2">
+                    <div class="font-orbitron font-black text-white tracking-widest">BOARD FULL</div>
+                    <div class="text-xs text-yellow-300 font-bold">+${formatNumber(m.earned)} tokens this board</div>
+                    <button onclick="mergeNewBoardClick()" class="mt-1 px-8 py-3 rounded-full bg-yellow-500 hover:bg-yellow-400 text-black font-black uppercase tracking-widest text-xs">New Board</button>
+                </div>` : '';
+            const arrow = (dir, icon) => `<button onclick="mergeInput('${dir}')" class="h-12 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 flex items-center justify-center text-gray-300"><i data-lucide="${icon}" class="w-5 h-5"></i></button>`;
+            const best = m.best ? `<span class="inline-flex items-center gap-1 align-middle">${oreSvg(m.best, 16)}<span style="color:${ORES[m.best - 1].c[1]}">${ORES[m.best - 1].name}</span></span>` : '-';
+            container.innerHTML = sectionTitle('Ore Merge', `<div class="text-[10px] text-gray-600">Arrow keys or WASD</div>`) + `
+                <div class="grid grid-cols-2 gap-2 mb-3 text-center">
+                    <div class="rounded-lg bg-gray-900/60 border border-gray-800 py-1.5"><div class="text-[9px] uppercase text-gray-500 font-bold">This board</div><div class="text-xs font-mono text-yellow-300">+${formatNumber(m.earned)} tokens</div></div>
+                    <div class="rounded-lg bg-gray-900/60 border border-gray-800 py-1.5"><div class="text-[9px] uppercase text-gray-500 font-bold">Best ore</div><div class="text-xs font-bold">${best}</div></div>
+                </div>
+                <div class="relative">
+                    ${gain}
+                    <div class="grid grid-cols-4 gap-1.5 p-2 rounded-xl bg-gray-900 border border-gray-800">${cells}</div>
+                    ${fullBox}
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 mt-3 w-48 mx-auto">
+                    <div></div>${arrow('up', 'arrow-up')}<div></div>
+                    ${arrow('left', 'arrow-left')}${arrow('down', 'arrow-down')}${arrow('right', 'arrow-right')}
+                </div>
+                <div class="text-[10px] text-gray-500 text-center mt-3 leading-relaxed">
+                    Slide the ores. Two of the same merge into the next one and pay tokens right away.<br>
+                    Bigger ores pay much more. You keep every token, even when the board fills up.
+                </div>`;
         }
 
         // ---- REBIRTH TAB ----
@@ -2965,6 +3119,7 @@
                 wards: state.wards || 0,
                 shardPerms: state.shardPerms || {},
                 lockSlots: keepSlots(),
+                merge: state.merge,
                 migrations: state.migrations,
                 ascensions: state.ascensions || 0
             };
@@ -2978,7 +3133,6 @@
                         `You lose your credits, tokens, shop upgrades, loot bag and any gear that isn't locked.\n` +
                         `Locked gear kept: ${kept.length ? kept.map(g => ITEMS[g.id].name).join(', ') : 'none'}`;
             if (!confirm(msg)) return;
-            if (miner.active) stopMiner('IDLE');
 
             const survivors = state.gear.filter(g => g.keep);
             const fresh = defaultState();
@@ -3036,7 +3190,6 @@
                         `Locked gear kept forever: ${lockedNames.length ? lockedNames.join(', ') : 'none'}\n` +
                         (unlockText ? `\n${unlockText}` : '');
             if (!confirm(msg)) return;
-            if (miner.active) stopMiner('IDLE');
 
             const survivors = state.gear.filter(g => g.keep);   // same as a rebirth: only gear in a lock slot
             const fresh = defaultState();
@@ -3712,12 +3865,12 @@
             document.getElementById('crate-container').addEventListener('mousedown', hitCrate);
             document.addEventListener('keydown', e => {
                 if (answering && studyPick && /^[1-4]$/.test(e.key)) { studyPick(+e.key - 1); return; }
-                if (state.activeTab !== 'miner') return;
-                if (miner.active) {
-                    if (e.key.length === 1 && /[a-z]/i.test(e.key)) minerKey(e.key.toLowerCase());
-                } else if (e.key === 'Enter') {
-                    startMiner();
-                }
+                if (state.activeTab !== 'merge' || answering) return;
+                if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+                const dir = MERGE_KEYS[e.key];
+                if (!dir) return;
+                e.preventDefault();   // arrow keys would scroll the page
+                mergeInput(dir);
             });
             setInterval(saveGame, 5000);
             window.addEventListener('beforeunload', saveGame);
