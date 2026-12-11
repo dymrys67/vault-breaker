@@ -134,8 +134,8 @@ test('blocked cases', () => {
     const flagged = world2(); flagged.run('state.gear[0].reflected = true;'); blocked(flagged, 'reflected');
     const starred = world2(); starred.run('state.gear[0].stars = 2;'); blocked(starred, 'old save with stars');
     blocked(world2({ perks: [{ stat: 'sell', v: 8, q: 0.3 }, { stat: 'luck', v: -0.05, q: 0, cursed: true }] }), 'old save with a curse');
-    const bound = world2({ keep: false }); bound.run('state.gear[0].bound = true;');
-    assert.strictEqual(bound.run('canQuench(state.gear[0], 0)'), true, 'bound gear counts as locked');
+    // Bound but not kept: it sells for $0 but is wiped at the next rebirth, so no quenching.
+    const bound = world2({ keep: false }); bound.run('state.gear[0].bound = true;'); blocked(bound, 'bound, not kept');
 });
 
 test('reflecting marks the item', () => {

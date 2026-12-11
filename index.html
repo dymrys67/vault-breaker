@@ -1533,7 +1533,7 @@
         function wasReflected(gear) { return !!(gear.reflected || gear.stars > 0 || gear.perks.some(p => p.cursed)); }
         function canQuench(gear, i) {
             const p = gear && gear.perks[i];
-            return !!(p && currentWorld() >= 2 && isCool(ITEMS[gear.id]) && isLocked(gear) &&
+            return !!(p && currentWorld() >= 2 && isCool(ITEMS[gear.id]) && !!gear.keep &&
                       !wasReflected(gear) && !p.cursed && p.q < 1);
         }
         function quenchCost(q) { return Math.round(QUENCH_BASE_COST * (1 + QUENCH_COST_GROWTH * Math.max(0, q))); }
