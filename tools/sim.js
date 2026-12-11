@@ -412,8 +412,11 @@ function check() {
         if (w >= 2) {
             // Every run climbs the same ladder from zero, so a first run can't be 3-4x a later
             // one (ruling, Task 8): it sits in the same band, and whole-world time grows instead.
-            want(typ.firstRunH >= 0.6 && typ.firstRunH <= 1.25, `World ${w} first run 35-75m (hard, typical)`, typ.firstRunH);
-            want(typ.laterRebirthH >= 0.75 && typ.laterRebirthH <= 1, `World ${w} later rebirths 45-60m`, typ.laterRebirthH);
+            // World 2 was made shorter on purpose (2026-12-10: cheaper tokens, higher caps; players found A2
+            // a long grind of the same thing). World 3 keeps its original pace.
+            const band = w === 2 ? { first: [25, 60], later: [25, 40] } : { first: [35, 75], later: [45, 60] };
+            want(typ.firstRunH >= band.first[0] / 60 && typ.firstRunH <= band.first[1] / 60, `World ${w} first run ${band.first[0]}-${band.first[1]}m (hard, typical)`, typ.firstRunH);
+            want(typ.laterRebirthH >= band.later[0] / 60 && typ.laterRebirthH <= band.later[1] / 60, `World ${w} later rebirths ${band.later[0]}-${band.later[1]}m`, typ.laterRebirthH);
             want(r2(empty.totalH / typ.totalH) <= 3, `World ${w} empty <= 3x typical`, r2(empty.totalH / typ.totalH));
         }
     }

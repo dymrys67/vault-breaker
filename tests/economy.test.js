@@ -18,13 +18,13 @@ test('softCap is monotone and bounded', () => {
 test('huge sell is capped', () => {
     const g = loadGame();
     equip(g, [{ uid: 1, id: 'sunfire_charm', perks: [{ stat: 'sell', v: 500, q: 1 }] }]);
-    assert.ok(g.run('stats.sell < 1 + SELL_CAP'), 'sell ' + g.run('stats.sell'));
+    assert.ok(g.run('stats.sell < statCaps().sell'), 'sell ' + g.run('stats.sell'));
 });
 
 test('huge luck is capped', () => {
     const g = loadGame();
     equip(g, [{ uid: 1, id: 'solar_gloves', perks: [{ stat: 'luck', v: 9, q: 1 }] }]);
-    assert.ok(g.run('stats.luck < 1 + LUCK_CAP'), 'luck ' + g.run('stats.luck'));
+    assert.ok(g.run('stats.luck < statCaps().luck'), 'luck ' + g.run('stats.luck'));
 });
 
 test('luck/sell never below 0.5', () => {

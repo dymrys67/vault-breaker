@@ -357,6 +357,14 @@
                         <li>Ore Yield (rebirth perk) and Deep Drill (shard upgrade) now boost Ore Merge.</li>
                     </ul>
                 </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-sky-700">
+                    <div class="font-bold text-sky-300 mb-1"><i data-lucide="snowflake" class="w-3 h-3 inline mr-1"></i> A2 IS LESS OF A GRIND</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Token upgrades in World 2 now cost half as much (6x World 1 instead of 12x).</li>
+                        <li>Stat caps are higher from World 2 on: Luck and Sell max out at +60% (was +45%) and Double Shot at 30% (was 25%).</li>
+                        <li>Your gear from A0/A1 is no longer stuck at the max, so a better A2 drop actually makes you better.</li>
+                    </ul>
+                </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
                     <div class="font-bold text-blue-300 mb-1"><i data-lucide="mouse-pointer-click" class="w-3 h-3 inline mr-1"></i> NO MORE OKAY BUTTON ON CRATES</div>
                     <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
@@ -574,7 +582,7 @@
         // Never repeats a stat the item already has.
         const EXTRA_STAT_WEIGHT = { dmg: 8, dshot: 4, luck: 1, sell: 0.3 };
         // Double Shot: % chance each crate drops a bonus second item.
-        const DSHOT_CAP = 25;   // tuned with the sim: more made one item worth too much
+        // Its cap is per world (WORLDS caps.dshot): more made one item worth too much.
 
         // ---------------------------------------------------------------------
         //  SLOTS + SHAPES
@@ -868,15 +876,18 @@
         //  hpMult    = crate HP vs the crate's listed hp
         //  profit    = crate payback (what an average opening returns per credit)
         //  tokenCost = token upgrade price multiplier (slower first run)
+        //  caps      = stat caps here: luck/sell = max total bonus, dshot = max Double Shot %.
+        //              Later worlds raise them so new gear can beat what you already have.
+        //  rebirthMult = extra rebirth cost here (World 3: keeps its pace now its caps are higher)
         //  Each world is harder than the last (tuned with tools/sim.js).
         // ---------------------------------------------------------------------
         const WORLDS = [
             { id: 1, name: 'The Vault', desc: 'Where it all started.', colors: ['#60a5fa', '#a855f7'],
-              scale: 1, hpMult: 1, profit: CRATE_PROFIT, tokenCost: 1 },
-            { id: 2, name: 'Frostbound', desc: 'A frozen world. Every item can roll extra stat lines.', colors: ['#38bdf8', '#f0f9ff'],
-              scale: 1000, hpMult: 3, profit: 1.10, tokenCost: 12 },
+              scale: 1, hpMult: 1, profit: CRATE_PROFIT, tokenCost: 1, caps: { luck: 0.45, sell: 0.45, dshot: 25 } },
+            { id: 2, name: 'Frostbound', desc: 'A frozen world. Every item can roll extra stat lines, and stat caps are higher.', colors: ['#38bdf8', '#f0f9ff'],
+              scale: 1000, hpMult: 3, profit: 1.10, tokenCost: 6, caps: { luck: 0.60, sell: 0.60, dshot: 30 } },
             { id: 3, name: 'The Mirror Realm', desc: 'Nothing is what it seems. Reflect your gear to bless it - or break it.', colors: ['#c4b5fd', '#f5f3ff'],
-              scale: 1000000, hpMult: 7, profit: 1.065, tokenCost: 25 }
+              scale: 1000000, hpMult: 7, profit: 1.065, tokenCost: 25, caps: { luck: 0.60, sell: 0.60, dshot: 30 }, rebirthMult: 4 }
         ];
         const MAX_WORLD = WORLDS.length;
         function currentWorld() { return Math.min(MAX_WORLD, Math.max(1, state.ascensions || 0)); }
@@ -954,8 +965,7 @@
 
         // Sell and luck bonuses have diminishing returns, so one great item is a
         // big upgrade but can't break the economy. effective = cap * (1 - e^(-raw/cap))
-        const SELL_CAP = 0.45;   // total sell bonus tops out below +45%
-        const LUCK_CAP = 0.45;   // total luck bonus tops out below +0.45
+        // Each world sets its own caps (WORLDS caps): World 1 +45%, World 2 and up +60%.
 
         // ---------------------------------------------------------------------
         //  REFLECTIONS  (World 3+): spend Mirror Dust to bless, curse or shatter
@@ -1217,7 +1227,7 @@
         }
 
         // World 1 gets 3x pricier at A1; later worlds use their own price scale instead.
-        function rebirthCost()   { return REBIRTH_BASE_COST * worldInfo().scale * Math.pow(REBIRTH_COST_GROWTH, state.rebirths) * (currentWorld() === 1 ? Math.pow(ASCENSION_COST_GROWTH, state.ascensions || 0) : 1); }
+        function rebirthCost()   { return REBIRTH_BASE_COST * worldInfo().scale * (worldInfo().rebirthMult || 1) * Math.pow(REBIRTH_COST_GROWTH, state.rebirths) * (currentWorld() === 1 ? Math.pow(ASCENSION_COST_GROWTH, state.ascensions || 0) : 1); }
         function shardLevel(id)  { return (state.shardPerms || {})[id] || 0; }
         function atMaxRebirths() { return state.rebirths >= MAX_REBIRTHS; }
         // Ascending moves you on to the next world, so it stops at the last one.
@@ -1247,18 +1257,19 @@
         function recalcStats() {
             const bonus = { dmg: 0, luck: 0, dshot: 0, sell: 0 };
             equippedGear().forEach(g => g.perks.forEach(p => { bonus[p.stat] += perkValue(g, p); }));
+            const caps = worldInfo().caps;
             stats = {
                 // Not rounded, so a +18% knife still counts at 1 base damage.
                 power: (1 + upgradeLevel('power')) * (1 + 0.2 * permLevel('power')) * (1 + 0.25 * shardLevel('edge')) * Math.max(0.1, 1 + bonus.dmg / 100),
-                luck: Math.max(0.5, 1 + softCap(upgradeLevel('luck') * 0.05 + permLevel('luck') * 0.05 + shardLevel('fate') * 0.1 + bonus.luck, LUCK_CAP)),
-                dshot: Math.max(0, Math.min(DSHOT_CAP, bonus.dshot)),
-                sell: Math.max(0.5, 1 + softCap(bonus.sell / 100 + 0.15 * shardLevel('golden'), SELL_CAP)),
+                luck: Math.max(0.5, 1 + softCap(upgradeLevel('luck') * 0.05 + permLevel('luck') * 0.05 + shardLevel('fate') * 0.1 + bonus.luck, caps.luck)),
+                dshot: Math.max(0, Math.min(caps.dshot, bonus.dshot)),
+                sell: Math.max(0.5, 1 + softCap(bonus.sell / 100 + 0.15 * shardLevel('golden'), caps.sell)),
                 bonus
             };
         }
 
         // The most each stat can reach (shown on the Gear tab).
-        function statCaps() { return { luck: 1 + LUCK_CAP, sell: 1 + SELL_CAP, dshot: DSHOT_CAP }; }
+        function statCaps() { const c = worldInfo().caps; return { luck: 1 + c.luck, sell: 1 + c.sell, dshot: c.dshot }; }
         // True when a stat is within 3% of its max (the screen says "max").
         function nearCap(stat) { const c = statCaps(); return stat === 'luck' || stat === 'sell' ? stats[stat] - 1 >= (c[stat] - 1) * 0.97 : stats.dshot >= c.dshot; }
 

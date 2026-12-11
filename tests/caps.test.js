@@ -53,12 +53,36 @@ test('a cursed line does not count toward the three', () => {
     assert.strictEqual(g.run('state.gear[0].perks.length'), 3);
 });
 
-test('stat caps are reported for the screen', () => {
+const capsIn = (g, ascensions) => JSON.parse(g.run(`state.ascensions = ${ascensions}; JSON.stringify(statCaps())`));
+
+test('stat caps: World 1 is +45% luck/sell and 25% double shot', () => {
     const g = loadGame();
-    const c = JSON.parse(g.run('JSON.stringify(statCaps())'));
-    assert.strictEqual(c.luck, 1 + g.run('LUCK_CAP'));
-    assert.strictEqual(c.sell, 1 + g.run('SELL_CAP'));
-    assert.strictEqual(c.dshot, g.run('DSHOT_CAP'));
+    assert.deepStrictEqual(capsIn(g, 0), { luck: 1.45, sell: 1.45, dshot: 25 });
+    assert.deepStrictEqual(capsIn(g, 1), { luck: 1.45, sell: 1.45, dshot: 25 });
+});
+
+test('stat caps rise in World 2 (+60% luck/sell, 30% double shot) and stay up in World 3', () => {
+    const g = loadGame();
+    assert.deepStrictEqual(capsIn(g, 2), { luck: 1.6, sell: 1.6, dshot: 30 });
+    assert.deepStrictEqual(capsIn(g, 3), { luck: 1.6, sell: 1.6, dshot: 30 });
+});
+
+test('the same gear gives more luck, sell and double shot in World 2', () => {
+    const g = loadGame();
+    const gear = [{ uid: 1, id: 'sunfire_charm', perks: [{ stat: 'sell', v: 80, q: 1 }] },
+                  { uid: 2, id: 'solar_gloves', perks: [{ stat: 'luck', v: 0.8, q: 1 }] }];
+    const read = asc => JSON.parse(g.run(`state.ascensions = ${asc}; state.gear = ${JSON.stringify(gear)};
+        state.gear.forEach(x => { state.equipped[ITEMS[x.id].slot] = x.uid; }); recalcStats();
+        JSON.stringify({ sell: stats.sell, luck: stats.luck })`));
+    const w1 = read(1), w2 = read(2);
+    assert.ok(w2.sell > w1.sell + 0.05, JSON.stringify([w1, w2]));
+    assert.ok(w2.luck > w1.luck + 0.05, JSON.stringify([w1, w2]));
+    assert.ok(w2.sell < 1.6 && w2.luck < 1.6);
+    g.run(`state.gear = [{ uid: 3, id: Object.keys(ITEMS).find(id => ITEMS[id].slot === 'pistol' && ITEMS[id].rarity === 'legendary'), perks: [{ stat: 'dshot', v: 40, q: 1 }] }];
+           state.equipped = { pistol: 3 }; state.ascensions = 1; recalcStats();`);
+    assert.strictEqual(g.run('stats.dshot'), 25);
+    g.run('state.ascensions = 2; recalcStats();');
+    assert.strictEqual(g.run('stats.dshot'), 30);
 });
 
 test('gear tab shows each cap and explains it', () => {
@@ -68,4 +92,8 @@ test('gear tab shows each cap and explains it', () => {
     assert.match(html, /max \+45%/);
     assert.match(html, /max 25%/);
     assert.match(html, /Luck and Sell give less the closer you get to their max/);
+    const w2 = g.run(`(() => { state.ascensions = 2; recalcStats(); const el = { innerHTML: '' }; renderGearTab(el); return el.innerHTML; })()`);
+    assert.match(w2, /max 1\.60x/);
+    assert.match(w2, /max \+60%/);
+    assert.match(w2, /max 30%/);
 });

@@ -177,3 +177,19 @@ test('Eternal Core keeps a quarter of Parallel Processing (rounded down) in a ne
     assert.deepStrictEqual(ascend(1, 1), { multi: 2, speed: 5 }, 'A1 -> A2 is a new world: a quarter of multi kept, rounded down');
     assert.deepStrictEqual(ascend(1, 0), {}, 'no Eternal Core: everything resets');
 });
+
+test('World 2 token upgrades cost 6x World 1 (were 12x); World 3 stays 25x', () => {
+    const g = loadGame();
+    const cost = (asc, id) => g.run(`state.ascensions = ${asc}; upgradeCost(UPGRADES.find(u => u.id === '${id}'))`);
+    for (const id of ['multi', 'speed']) {
+        assert.strictEqual(cost(2, id), cost(1, id) * 6, id + ' World 2');
+        assert.strictEqual(cost(3, id), cost(1, id) * 25, id + ' World 3');
+    }
+});
+test('World 3 rebirths cost 4x more (keeps its pace with the higher stat caps); Worlds 1-2 unchanged', () => {
+    const g = loadGame();
+    const cost = asc => g.run(`state.ascensions = ${asc}; state.rebirths = 1; rebirthCost()`);
+    const base = asc => g.run(`REBIRTH_BASE_COST * WORLDS[${Math.max(1, asc) - 1}].scale * REBIRTH_COST_GROWTH`);
+    assert.strictEqual(cost(2), base(2), 'World 2');
+    assert.strictEqual(cost(3), base(3) * 4, 'World 3');
+});
