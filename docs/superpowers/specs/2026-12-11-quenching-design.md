@@ -50,7 +50,8 @@ The worlds become a ladder for your gear:
   - only happening "every so often";
   - not changing much;
   - not being required.
-- It's required: A2 is tuned around quenching.
+- ~~It's required: A2 is tuned around quenching.~~ **Changed 2026-12-11: ship it as a boost, not a requirement.** The sim showed A2's pace barely responds to stats: money compounds, so even every carried line MAXED with a big cap raise was only ~1.5x faster, and realistic quenching ~5-10%. Making it required would take a gate (an "exam" to ascend, or locked crates). The owner chose a boost instead.
+- **MAXED must stay hard** (owner, 2026-12-11): "quenching shouldn't make it easy to get a maxed line, that would break the game". Most of a line is cheap to fix, but the last stretch to MAXED is expensive and risky, and a typical player ends A2 with 0-1 MAXED lines.
 - It has small risk: a crack sets a line back a little and never destroys the item.
 - **Frost carries over** through rebirths and ascensions, like Mirror Dust and Shards. Overnight farming is handled by the Lucky Gem, not by a drop budget.
 - **Quench first, then reflect.** Once an item has been reflected even once, it can never be quenched again. Frost can't undo Reflection's curses or top up a knocked-back blessed line, so A3 stays as risky as it was tuned.
@@ -106,7 +107,7 @@ Starting values to sim from:
 The sim must model quenching: the bot earns Frost from the crates it opens and spends it on its carried (locked) loadout, best-value line first (sell > luck > Double Shot > damage).
 
 How the checks use it *(builder's calls)*:
-- **World 2's existing checks run with quenching**, because A2 is balanced around it: first run, later rebirths, great vs empty, empty vs typical, and the W1/W2/W3 length ratios. A separate no-quench run of the typical loadout gives the "1.3-1.6x slower" check. World 2's crates can be made harder to make room for this.
+- **World 2's existing checks run with quenching**, because A2 is balanced around it: first run, later rebirths, great vs empty, empty vs typical, and the W1/W2/W3 length ratios. A separate no-quench run of the typical loadout gives the "boost" check (below).
 - **World 3 starts from quenched gear.** Real A3 players arrive with A2-quenched locked gear and leftover Frost, and they keep quenching in A3. So World 3's typical loadout starts at the sim's end-of-A2 quenched state. World 3 may be retuned (rebirthMult, Frost rate) to stay at 45-60 min later rebirths.
 - **"Doesn't beat great"** compares the typical loadout *with* quenching against the great loadout *without* quenching, both in World 2. Working your average gear can catch up, but it shouldn't beat a lucky player who never bothered.
 - **Mirror Dust farming:** the existing "junk farming loses dust" check must still pass with quench-then-reflect included (quenched items refund more dust when they shatter).
@@ -116,9 +117,9 @@ New `--check` targets (all existing targets must still pass):
 | Check | Target |
 |---|---|
 | World 2 later rebirths, quenching (hard, typical) | 25-40 min (the current band) |
-| World 2, never quenching | 1.3-1.6x slower than quenching (it's required, but not a wall) |
+| World 2, never quenching | 0.97-1.20x the quenching time: a small boost, never a wall and never OP (measured within noise: typical players sit near the caps and MAXED is hard) |
 | Quenched typical loadout | does not beat the "great" loadout (never quenched) |
-| End of World 2, typical player | about 1-2 lines at MAXED, not all |
+| End of World 2, typical player | median 0-1 lines at MAXED (MAXED is hard) |
 | Free crate | drops 0 Frost |
 | World 3 | keeps its tested pace (later rebirths 45-60 min). Frost carried into A3 must not break it. |
 
@@ -152,3 +153,17 @@ New `--check` targets (all existing targets must still pass):
 ## Anti-cheat note
 
 Anti-cheat and the Supabase backend are Joseph's. Saves are stored as JSON with no per-field checks. `state.frost` is a new field, so tell Joseph about it in case his checks look at save fields.
+
+## Final numbers (tuned 2026-12-11)
+
+- **Frost:** 2% chance per item opened from a paid crate in World 2+. The amount is 1 + the crate's rung + 0-2.
+- **Quench:** costs 10 Frost x (1 + 6q), so the last stretch costs 7x. It closes 25-40% of the gap to MAXED and snaps to MAXED within 1.5%. Crack chance is 10% at 0%, rising to 40% at MAXED, and a crack costs 0.05-0.10 q.
+  - From 33%, reaching 90% takes about 11 quenches. MAXED takes about 70 quenches and about 4,000 Frost (pure math, 4,000 trials).
+- **Cap raise per MAXED equipped line:** Luck +0.05, Sell +0.05, Double Shot +2.
+- **Sim, typical hard player in A2:**
+  - about 15-17 quenches and 0 MAXED lines;
+  - end line quality 0.44, so the World 3 baseline uses `A2_END_Q = 0.44`;
+  - total 2.74 h with quenching against 2.80 h without, a boost within noise;
+  - later rebirths 29-33 min.
+- **World 3:** later rebirths 52-58 min, unchanged.
+- **The "World 3 great vs empty 2-3x" check** sometimes reads 1.8-2.0. That's pre-existing: the build before quenching gives 1.94.

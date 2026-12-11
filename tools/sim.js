@@ -29,6 +29,9 @@ const SHARDS_BY_WORLD = {
 // The 4 items a player carries in: one per slot, World 1's best ids.
 const CARRY_IDS = ['phoenix_butterfly', 'solar_gloves', 'phoenix_pistol', 'sunfire_charm'];
 const LIMIT_H = 200;
+// Average roll quality of a typical player's locked lines at the end of A2 (they quench
+// all through it). World 3's typical loadout starts here. Measured by --check (endQ).
+const A2_END_Q = 0.44;   // 2026-12-11: measured endQ 0.44 (40 runs, Frost 0.02, MAXED hard)
 
 function arg(name, def) {
     const i = process.argv.indexOf('--' + name);
@@ -146,6 +149,25 @@ function bot(opts) {
     const hasWorlds = typeof WORLDS !== 'undefined';
     const T = { t: 0 };
     let crateTime = 0;           // seconds of crate play since the last Ore Merge break
+    let quenches = 0, breaks = 0;
+
+    // Quenching (World 2+): spend Frost on locked gear. A MAXED line raises its stat's cap,
+    // so the bot finishes the line closest to MAXED first (capped stats before damage;
+    // sell > luck > Double Shot on ties). Saves up when the next one costs too much.
+    const QUENCH_ORDER = { sell: 0, luck: 1, dshot: 2, dmg: 3 };
+    function quenchAll() {
+        if (!opts.quench || typeof quenchGear !== 'function') return;
+        for (;;) {
+            const lines = [];
+            state.gear.forEach(g => g.perks.forEach((p, i) => { if (canQuench(g, i)) lines.push({ g, i, p }); }));
+            lines.sort((a, b) => (a.p.stat === 'dmg') - (b.p.stat === 'dmg') || b.p.q - a.p.q || QUENCH_ORDER[a.p.stat] - QUENCH_ORDER[b.p.stat]);
+            const next = lines[0];
+            if (!next || quenchCost(next.p.q) > (state.frost || 0)) return;
+            if (!quenchGear(next.g.uid, next.i)) return;
+            quenches++;
+        }
+    }
+    function lockedLines() { return state.gear.filter(isLocked).flatMap(g => g.perks.filter(p => !p.cursed)); }
 
     function crateList() { return CRATES.filter(crateUnlocked).sort((a, b) => a.price - b.price); }
     function bestCrate() { const l = crateList(); return l[l.length - 1]; }
@@ -223,6 +245,7 @@ function bot(opts) {
         };
         for (let i = 0; i < count; i++) { take(); if (Math.random() * 100 < stats.dshot) take(); }
         if (state.gear.length > 40) { bestEquip(); trimGear(); }
+        if (++breaks % 20 === 0) { quenchAll(); recalcStats(); }
         let dt = clicks / opts.cps + opts.overhead;
         crateTime += dt;
         // Ore Merge break (the board carries over between breaks).
@@ -263,7 +286,7 @@ function bot(opts) {
         if (state.credits >= rebirthCost()) {
             const dur = T.t - segStart;
             segs.push({ dur, easy: easyAt === null ? 0 : (T.t - easyAt) / dur });
-            bestEquip(); trimGear(); lockBest();
+            bestEquip(); trimGear(); quenchAll(); lockBest();
             const before = state.rebirths;
             doRebirth();
             if (state.rebirths === before) throw new Error('doRebirth refused at ' + progressLabel());
@@ -272,7 +295,10 @@ function bot(opts) {
             if (opts.fresh) break;   // a fresh player: only the first run matters
         }
     }
-    return { segs, total: T.t, capped: T.t >= opts.limit };
+    const ll = lockedLines();
+    return { segs, total: T.t, capped: T.t >= opts.limit, quenches,
+             endQ: ll.length ? ll.reduce((a, p) => a + Math.min(1, p.q), 0) / ll.length : 0,
+             maxedLines: ll.filter(p => p.q >= 1).length };
 }
 
 // Build a locked carry item from World-1 ids with a set number of lines and quality.
@@ -297,12 +323,13 @@ function loadoutFor(g, world, loadout) {
     if (loadout === 'empty') return [];
     // great = the best lines that world can roll (3 from World 2 on); typical = average.
     const lines = loadout === 'great' ? (world >= 2 ? 3 : 1) : (world >= 3 ? 2 : 1);
-    const q = loadout === 'great' ? 0.8 : 0.33;
+    // World 3's typical player arrives with gear quenched through A2 (A2_END_Q).
+    const q = loadout === 'great' ? 0.8 : world >= 3 ? A2_END_Q : 0.33;
     return CARRY_IDS.filter(id => g.run(`!!ITEMS[${JSON.stringify(id)}]`))
         .map(id => ({ id, perks: makeCarry(g, id, lines, q) }));
 }
 
-function scenario({ world, player, loadout, runs = 20, fresh = false, core = false }) {
+function scenario({ world, player, loadout, runs = 20, fresh = false, core = false, quench = true }) {
     const res = [];
     for (let i = 0; i < runs; i++) {
         const g = loadGame();
@@ -311,7 +338,7 @@ function scenario({ world, player, loadout, runs = 20, fresh = false, core = fal
         if (process.env.SIM_OVERRIDE) g.run(process.env.SIM_OVERRIDE);
         const carry = fresh ? [] : loadoutFor(g, world, loadout);
         const opts = {
-            ...PLAYERS[player], fresh, carry, limit: LIMIT_H * 3600, mergeSpeed: MERGE_PLAYERS.think, mergeEvery: MERGE_EVERY_SEC, mergeBreak: MERGE_BREAK_SEC,
+            ...PLAYERS[player], fresh, carry, quench, limit: LIMIT_H * 3600, mergeSpeed: MERGE_PLAYERS.think, mergeEvery: MERGE_EVERY_SEC, mergeBreak: MERGE_BREAK_SEC,
             ascensions: fresh ? 0 : (world === 1 ? 1 : world),
             shardPerms: fresh ? {} : Object.assign({}, SHARDS_BY_WORLD[world], core ? { core: 1 } : {})
         };
@@ -321,12 +348,15 @@ function scenario({ world, player, loadout, runs = 20, fresh = false, core = fal
     const segDur = k => med(res.map(r => (r.segs[k] ? r.segs[k].dur : r.total) / 3600));
     const later = [1, 2, 3, 4].map(segDur);
     return {
-        world, player, loadout: fresh ? 'fresh' : loadout,
+        world, player, loadout: fresh ? 'fresh' : loadout, quench,
         firstRunH: r2(segDur(0)),
         laterRebirthH: fresh ? null : r2(med(later)),
         totalH: r2(med(res.map(r => r.total / 3600))),
         easyShare: r2(med(res.flatMap(r => r.segs.map(s => s.easy)))),
-        hitLimit: res.filter(r => r.capped).length
+        hitLimit: res.filter(r => r.capped).length,
+        quenches: med(res.map(r => r.quenches)),
+        endQ: r2(med(res.map(r => r.endQ))),
+        maxedLines: med(res.map(r => r.maxedLines))
     };
 }
 
@@ -369,6 +399,15 @@ function reflectStats(trials = 200000) {
             const r = reflectGear(gear.uid);
             dustNet += state.dust - REFLECT_COST;
         }
+        // 1b) the same junk quenched to MAXED first (quench first, then reflect)
+        let maxedNet = 0;
+        for (let i = 0; i < ${trials}; i++) {
+            state.dust = REFLECT_COST; state.wards = 0;
+            const gear = rollGear(leg, 1); gear.perks.forEach(p => { p.q = 1; });
+            state.gear = [gear];
+            reflectGear(gear.uid);
+            maxedNet += state.dust - REFLECT_COST;
+        }
         // 2) push to 5 stars
         let made = 0;
         const knife = Object.values(ITEMS).find(it => it.rarity === 'ascended' && it.slot === 'knife');
@@ -381,7 +420,7 @@ function reflectStats(trials = 200000) {
                 if ((gear.stars || 0) >= 5) { made++; break; }
             }
         }
-        return { junkFarmEV: dustNet / ${trials}, pStar5: made / ${trials / 10} };
+        return { junkFarmEV: dustNet / ${trials}, maxedJunkEV: maxedNet / ${trials}, pStar5: made / ${trials / 10} };
     })()`);
 }
 
@@ -405,6 +444,20 @@ function check() {
         const great = scenario({ world: w, player: 'hard', loadout: 'great' });
         totals[w] = typ.totalH;
         lines.push(`      world ${w} hard: typical ${JSON.stringify(typ)}`);
+        if (w === 2 && g.run(`typeof quenchGear === 'function'`)) {
+            // Quenching is A2's mechanic (spec 2026-12-11): a boost, not a requirement, and MAXED stays hard.
+            const noQ = scenario({ world: 2, player: 'hard', loadout: 'typical', quench: false });
+            const greatNoQ = scenario({ world: 2, player: 'hard', loadout: 'great', quench: false });
+            lines.push(`      world 2 never quenching: total ${noQ.totalH}h; great never quenching: total ${greatNoQ.totalH}h`);
+            const slow = r2(noQ.totalH / typ.totalH);
+            // A boost, never a wall: typical A2 players sit near the caps and MAXED is hard, so the
+            // gain is small (within noise in 2026-12-11 runs). It must never make A2 slower or OP.
+            want(slow >= 0.97 && slow <= 1.2, 'World 2 quenching is a small boost (never quenching 0.97-1.20x)', slow);
+            want(typ.totalH >= greatNoQ.totalH, 'Quenched typical does not beat great (never quenched)', [typ.totalH, greatNoQ.totalH]);
+            want(typ.maxedLines <= 1, 'End of World 2 median 0-1 lines MAXED (MAXED is hard)', typ.maxedLines);
+            want(typ.quenches >= 15 && typ.quenches <= 25, 'World 2 quenches 15-25 per playthrough', typ.quenches);
+            lines.push(`INFO  World 2 end-of-A2 locked line quality ${typ.endQ} (A2_END_Q is ${A2_END_Q})`);
+        }
         lines.push(`      world ${w} hard: empty total ${empty.totalH}h, great total ${great.totalH}h`);
         want(typ.easyShare <= 0.2, `World ${w} easy stretch <= 20%`, typ.easyShare);
         const ratio = r2(empty.totalH / great.totalH);
@@ -434,6 +487,7 @@ function check() {
     const rf = reflectStats();
     if (rf) {
         want(rf.junkFarmEV < 0, 'junk farming loses dust', rf.junkFarmEV);
+        if (rf.maxedJunkEV !== undefined) want(rf.maxedJunkEV < 0, 'quench-then-reflect junk still loses dust', rf.maxedJunkEV);
         lines.push(`INFO  P(reach 5 stars) = ${rf.pStar5}`);
     } else lines.push('SKIP  reflection targets (reflections not built yet)');
 
@@ -455,7 +509,7 @@ if (require.main === module) {
     else {
         const out = scenario({
             world: +arg('world', 1), player: arg('player', 'hard'), loadout: arg('loadout', 'empty'),
-            runs: +arg('runs', 20), fresh: !!arg('fresh'), core: !!arg('core')
+            runs: +arg('runs', 20), fresh: !!arg('fresh'), core: !!arg('core'), quench: !arg('no-quench')
         });
         console.log(JSON.stringify(out));
     }

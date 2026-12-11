@@ -385,7 +385,8 @@
                         <li>Higher rolls cost more, and a quench can crack the line back a little. Nothing is ever destroyed.</li>
                         <li>Quenching never goes past MAXED. Only an A3 bless does that.</li>
                         <li>Quench first: once an item has been reflected, it can't be quenched.</li>
-                        <li>A2 is balanced around quenching, so use it.</li>
+                        <li>Each MAXED line on equipped gear raises that stat's max a little: +5% Luck or Sell, +2% Double Shot.</li>
+                        <li>Getting a line to MAXED is hard on purpose. Getting it close is quick, but the last stretch costs the most and cracks the most.</li>
                     </ul>
                 </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-cyan-700">
@@ -1027,13 +1028,15 @@
         //  A quench can crack: the line slips back a little. Nothing is destroyed.
         //  Quench first: an item that has been reflected can't be quenched.
         // ---------------------------------------------------------------------
-        const FROST_DROP_CHANCE = 0.01;      // per item opened from a paid crate in World 2+
+        const FROST_DROP_CHANCE = 0.02;      // per item opened from a paid crate in World 2+ (~16 quenches per A2)
         const QUENCH_BASE_COST = 10;         // Frost for a line at 0%
-        const QUENCH_COST_GROWTH = 3;        // a line near MAXED costs (1 + this)x as much
+        const QUENCH_COST_GROWTH = 6;        // a line near MAXED costs (1 + this)x as much
         const QUENCH_STEP = [0.25, 0.40];    // a quench closes this share of the gap to MAXED
-        const QUENCH_CRACK = [0.10, 0.30];   // crack chance at 0% and at MAXED, straight line between
+        const QUENCH_CRACK = [0.10, 0.40];   // crack chance at 0% and at MAXED, straight line between
         const QUENCH_CRACK_LOSS = [0.05, 0.10];
-        const QUENCH_SNAP = 0.03;            // this close to MAXED -> MAXED
+        const QUENCH_SNAP = 0.015;           // this close to MAXED -> MAXED
+        // MAXED is meant to be hard (owner, 2026-12-11): 33% -> 90% takes ~11 quenches,
+        // 33% -> MAXED ~70 and ~4,000 Frost on average.
         // Each MAXED line on equipped gear (World 2+) raises that stat's cap by this much.
         // Damage has no cap. A blessed line past MAXED counts the same as MAXED.
         const CAP_RAISE = { luck: 0.05, sell: 0.05, dshot: 2 };

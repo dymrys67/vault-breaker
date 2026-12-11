@@ -76,7 +76,7 @@ test("a knife's main line uses the 1.5x range", () => {
 });
 
 test('a line near the top snaps to MAXED', () => {
-    const g = world2({ perks: [{ stat: 'sell', v: 8, q: 0.96 }] });
+    const g = world2({ perks: [{ stat: 'sell', v: 8, q: 0.98 }] });
     force(g, 0.99);
     assert.strictEqual(g.run('quenchGear(1, 0)'), 'quench');
     assert.strictEqual(line(g).q, 1);
@@ -111,9 +111,9 @@ test('cost and crack chance rise with quality', () => {
     const g = loadGame();
     assert.ok(g.run('quenchCost(0.9) > quenchCost(0.1)'));
     const ratio = g.run('quenchCost(1) / quenchCost(0)');
-    assert.ok(ratio >= 3.5 && ratio <= 4.5, 'ratio ' + ratio);
+    assert.ok(ratio >= 6.5 && ratio <= 7.5, 'ratio ' + ratio);
     near(g.run('crackChance(0)'), 0.10);
-    near(g.run('crackChance(1)'), 0.30);
+    near(g.run('crackChance(1)'), 0.40);
     assert.ok(g.run('crackChance(0.5) > crackChance(0.2)'));
 });
 
