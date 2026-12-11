@@ -178,3 +178,23 @@ test('bad saved frost loads as 0', () => {
     g.run(`applySave(Object.assign(JSON.parse(JSON.stringify(state)), { frost: 42 }))`);
     assert.strictEqual(g.run('state.frost'), 42);
 });
+
+test('gear card shows a quench button only where it can be used', () => {
+    const html = g => { const el = g.run('document.createElement("div")'); g.ctx.__el = el; g.run('renderGearTab(__el)'); return el.innerHTML; };
+    const g = world2({ perks: [{ stat: 'sell', v: 8, q: 0.3 }, { stat: 'luck', v: 0.2, q: 1 }] });
+    const h = html(g);
+    assert.strictEqual(h.split('quenchClick(1, 0)').length - 1, 1, 'one button on the 30% line');
+    assert.ok(!h.includes('quenchClick(1, 1)'), 'none on the MAXED line');
+    assert.ok(!html(world2({ world: 1 })).includes('quenchClick('), 'none in World 1');
+    assert.ok(!html(world2({ keep: false })).includes('quenchClick('), 'none on unlocked gear');
+});
+
+test('drops popup lists frost', () => {
+    const g = loadGame();
+    g.run('showDrops({ dust: 0, wards: 0, frost: 3 })');
+    assert.ok(g.run('document.getElementById("spin-drop").innerHTML').includes('+3 Frost'));
+});
+
+test('World 2 description mentions quenching', () => {
+    assert.ok(/quench/i.test(loadGame().run('WORLDS[1].desc')));
+});

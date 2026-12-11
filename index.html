@@ -44,6 +44,7 @@
         .flash-gold { background-color: rgba(234, 179, 8, 0.4); }
         .flash-red { background-color: rgba(251, 58, 107, 0.4); }
         .flash-white { background-color: rgba(255, 255, 255, 0.6); }
+        .flash-frost { background-color: rgba(125, 211, 252, 0.45); }
         .flash-ascended { background: radial-gradient(circle at center, rgba(255, 220, 150, 0.85), rgba(255, 106, 61, 0.6) 40%, rgba(60, 0, 0, 0.75)); }
         @keyframes rainbow-flash {
             0% { background-color: rgba(255, 0, 0, 0.4); }
@@ -176,6 +177,16 @@
                 <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Tokens</div>
                 <div class="text-lg font-mono text-red-400 font-bold tracking-tight leading-none flex items-center gap-2">
                     <i data-lucide="disc" class="w-3.5 h-3.5"></i> <span id="header-tokens">0.0</span>
+                </div>
+            </div>
+            <!-- World 2+: Frost -->
+            <div id="header-frost-box" class="hidden flex items-center gap-4">
+                <div class="w-px h-6 bg-gray-800"></div>
+                <div class="flex flex-col items-end" title="Frost: spend it to Quench locked gear in the Gear tab">
+                    <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Frost</div>
+                    <div class="text-lg font-mono text-sky-300 font-bold tracking-tight leading-none flex items-center gap-2">
+                        <i data-lucide="snowflake" class="w-3.5 h-3.5"></i> <span id="header-frost">0</span>
+                    </div>
                 </div>
             </div>
             <!-- World 3+: Mirror Dust and Wards -->
@@ -364,6 +375,17 @@
                         <li>No combo to lose and no timer. Take your time: bigger ores pay way more than spamming keys.</li>
                         <li>It pays more per minute than a 300 combo on the Miner, so a quick merge now and then is enough. Your board stays when you rebirth or ascend.</li>
                         <li>Ore Yield (rebirth perk) and Deep Drill (shard upgrade) now boost Ore Merge.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-sky-500">
+                    <div class="font-bold text-sky-300 mb-1"><i data-lucide="snowflake" class="w-3 h-3 inline mr-1"></i> NEW IN A2: QUENCHING</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Frost drops from crates you pay for, in A2 and later. It lasts forever.</li>
+                        <li>In the Gear tab, click the snowflake on a line of a locked Legendary+ item to push that roll toward MAXED.</li>
+                        <li>Higher rolls cost more, and a quench can crack the line back a little. Nothing is ever destroyed.</li>
+                        <li>Quenching never goes past MAXED. Only an A3 bless does that.</li>
+                        <li>Quench first: once an item has been reflected, it can't be quenched.</li>
+                        <li>A2 is balanced around quenching, so use it.</li>
                     </ul>
                 </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-cyan-700">
@@ -900,7 +922,7 @@
         const WORLDS = [
             { id: 1, name: 'The Vault', desc: 'Where it all started.', colors: ['#60a5fa', '#a855f7'],
               scale: 1, hpMult: 1, profit: CRATE_PROFIT, tokenCost: 1, caps: { luck: 0.45, sell: 0.45, dshot: 25 } },
-            { id: 2, name: 'Frostbound', desc: 'A frozen world. Every item can roll extra stat lines, and stat caps are higher.', colors: ['#38bdf8', '#f0f9ff'],
+            { id: 2, name: 'Frostbound', desc: 'A frozen world. Items roll extra stat lines, and you can Quench locked gear with Frost to push its rolls toward MAXED.', colors: ['#38bdf8', '#f0f9ff'],
               scale: 1000, hpMult: 3, profit: 1.10, tokenCost: 6, caps: { luck: 0.60, sell: 0.60, dshot: 30 } },
             { id: 3, name: 'The Mirror Realm', desc: 'Nothing is what it seems. Reflect your gear to bless it - or break it.', colors: ['#c4b5fd', '#f5f3ff'],
               scale: 1000000, hpMult: 7, profit: 1.065, tokenCost: 25, caps: { luck: 0.60, sell: 0.60, dshot: 30 }, rebirthMult: 4 }
@@ -1874,11 +1896,11 @@
             // Roll everything now and save immediately, so closing the tab
             // mid-spin loses nothing. The header catches up after the spin.
             const results = [];
-            const extras = { dust: 0, wards: 0 };
+            const extras = { dust: 0, wards: 0, frost: 0 };
             let winnings = 0;
             const take = () => {
                 const drop = dropExtras(crate);
-                extras.dust += drop.dust; extras.wards += drop.wards;
+                extras.dust += drop.dust; extras.wards += drop.wards; extras.frost += drop.frost;
                 const item = rollItemDef(crate, stats.luck);
                 const gear = isCool(item) ? rollGear(item) : null;
                 // Auto-sell follows the rarity toggles for every item, knives included.
@@ -2228,11 +2250,11 @@
             if (TILE_FX[rarity]) TILE_FX[rarity](c, tile);
         }
 
-        // World 3+: "+4 Mirror Dust" / "+1 Ward" over the spinner.
+        // World 2+: "+3 Frost" / "+4 Mirror Dust" / "+1 Ward" over the spinner.
         function showDrops(extras) {
-            if (!extras || (!extras.dust && !extras.wards)) return;
+            if (!extras || (!extras.dust && !extras.wards && !extras.frost)) return;
             const el = document.getElementById('spin-drop');
-            el.innerHTML = [extras.dust ? `+${extras.dust} Mirror Dust` : '', extras.wards ? `+${extras.wards} Ward${extras.wards > 1 ? 's' : ''}!` : '']
+            el.innerHTML = [extras.frost ? `+${extras.frost} Frost` : '', extras.dust ? `+${extras.dust} Mirror Dust` : '', extras.wards ? `+${extras.wards} Ward${extras.wards > 1 ? 's' : ''}!` : '']
                 .filter(Boolean).join(' &nbsp; ');
             el.classList.remove('hidden');
         }
@@ -2333,6 +2355,8 @@
             worldEl.style.color = world.colors[0];
             worldEl.style.borderColor = world.colors[0] + '80';
             worldEl.style.background = world.colors[0] + '1a';
+            document.getElementById('header-frost-box').classList.toggle('hidden', currentWorld() < 2);
+            document.getElementById('header-frost').innerText = formatNumber(state.frost || 0);
             document.getElementById('header-reflect').classList.toggle('hidden', currentWorld() < 3);
             document.getElementById('header-dust').innerText = formatNumber(state.dust || 0);
             document.getElementById('header-wards').innerText = formatNumber(state.wards || 0);
@@ -2667,7 +2691,7 @@
         // ---- GEAR TAB (Legendary+ items with perks) ----
         function perkLines(gear, compact) {
             const stars = gear.stars ? `<div class="${compact ? 'text-[9px]' : 'text-[10px]'} font-black text-yellow-300 tracking-tight">${'&#9733;'.repeat(gear.stars)}</div>` : '';
-            return stars + gear.perks.map(p => {
+            return stars + gear.perks.map((p, i) => {
                 const info = PERKS[p.stat];
                 if (p.cursed) {
                     return `
@@ -2683,7 +2707,7 @@
                     <div class="${compact ? 'text-[9px]' : 'text-[10px]'}">
                         <div class="flex justify-between gap-2">
                             <span class="text-gray-300"><span class="font-bold text-white">${info.fmt(perkValue(gear, p))}</span> ${info.name}</span>
-                            ${maxed ? '<span class="px-1 rounded bg-yellow-400 text-black text-[8px] font-black">MAXED</span>' : `<span class="font-mono text-gray-500">${pct}%</span>`}
+                            <span class="flex items-center gap-1">${!compact && canQuench(gear, i) ? quenchButton(gear, i) : ''}${maxed ? '<span class="px-1 rounded bg-yellow-400 text-black text-[8px] font-black">MAXED</span>' : `<span class="font-mono text-gray-500">${pct}%</span>`}</span>
                         </div>
                         ${compact ? '' : `<div class="h-1 rounded-full bg-gray-900 mt-0.5 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, pct)}%;background:${barColor}"></div></div>`}
                     </div>`;
@@ -2794,6 +2818,25 @@
                         class="px-2 py-1.5 rounded-md border ${afford ? 'border-violet-600 text-violet-300 bg-violet-900/20 hover:bg-violet-900/40' : 'border-gray-800 text-gray-700 cursor-not-allowed'}">
                         <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
                     </button>`;
+        }
+        // World 2+: the snowflake next to a line on a locked item (its tooltip shows cost and crack chance).
+        function quenchButton(gear, i) {
+            const q = gear.perks[i].q, cost = quenchCost(q);
+            const afford = (state.frost || 0) >= cost;
+            const tip = `Quench for ${cost} Frost - ${Math.round(crackChance(q) * 100)}% crack chance`;
+            return `<button onclick="quenchClick(${gear.uid}, ${i})" title="${tip}" ${afford ? '' : 'disabled'}
+                        class="leading-none ${afford ? 'text-sky-300 hover:text-white' : 'text-gray-700 cursor-not-allowed'}">
+                        <i data-lucide="snowflake" class="w-3 h-3"></i>
+                    </button>`;
+        }
+        function quenchClick(uid, i) {
+            const gear = state.gear.find(g => g.uid === uid);
+            const result = quenchGear(uid, i);
+            if (!result) return;
+            flashScreen(result === 'quench' ? 'flash-frost' : 'flash-white');
+            updateHUD();
+            rerenderSidebar();
+            if (result === 'crack') alert(`${ITEMS[gear.id].name} cracked. ${PERKS[gear.perks[i].stat].name} slipped back a little.`);
         }
         function reflectClick(uid) {
             const gear = state.gear.find(g => g.uid === uid);
