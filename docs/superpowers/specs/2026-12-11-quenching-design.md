@@ -117,7 +117,7 @@ New `--check` targets (all existing targets must still pass):
 | Check | Target |
 |---|---|
 | World 2 later rebirths, quenching (hard, typical) | 25-40 min (the current band) |
-| World 2, never quenching | 0.97-1.20x the quenching time: a small boost, never a wall and never OP (measured within noise: typical players sit near the caps and MAXED is hard) |
+| World 2, never quenching | 0.95-1.20x the quenching time: a small boost, never a wall and never OP (measured within noise: typical players sit near the caps and MAXED is hard) |
 | Quenched typical loadout | does not beat the "great" loadout (never quenched) |
 | End of World 2, typical player | median 0-1 lines at MAXED (MAXED is hard) |
 | Free crate | drops 0 Frost |

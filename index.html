@@ -1328,12 +1328,14 @@
         }
 
         // The most each stat can reach (shown on the Gear tab).
-        // This world's caps, raised by MAXED lines on equipped gear (World 2+).
+        // This world's caps, raised by MAXED lines on equipped gear (World 2+). The value must
+        // really be at the top of its range: old migrated lines say 100% but hold 10% of it.
         function worldCaps() {
             const c = { ...worldInfo().caps };
             if (currentWorld() < 2) return c;
             equippedGear().forEach(g => g.perks.forEach(p => {
-                if (!p.cursed && p.q >= 1 && CAP_RAISE[p.stat]) c[p.stat] += CAP_RAISE[p.stat];
+                if (p.cursed || p.q < 1 || !CAP_RAISE[p.stat]) return;
+                if (p.v + 1e-9 >= roundPerk(p.stat, perkRange(g, p.stat)[1])) c[p.stat] += CAP_RAISE[p.stat];
             }));
             return c;
         }
@@ -1565,6 +1567,7 @@
                         `Now ${Math.round(p.q * 100)}%. Crack chance ${Math.round(crackChance(p.q) * 100)}% (a crack knocks it back a little).`;
             if (!confirm(msg)) return null;
             state.frost -= cost;
+            const before = p.q;
             let result;
             if (Math.random() < crackChance(p.q)) {
                 p.q = Math.max(0, p.q - randBetween(...QUENCH_CRACK_LOSS));
@@ -1574,8 +1577,13 @@
                 if (1 - p.q < QUENCH_SNAP) p.q = 1;
                 result = 'quench';
             }
+            // The value follows the roll %. A normal line sits within one rounding step of
+            // lo + (hi - lo) * q and is recomputed exactly. A line an old save migration cut to
+            // 10% sits far below that; it keeps its gap, so quenching can't undo the cut.
             const [lo, hi] = perkRange(gear, p.stat);
-            p.v = roundPerk(p.stat, lo + (hi - lo) * p.q);
+            const gap = p.v - (lo + (hi - lo) * before);
+            const step = p.stat === 'luck' ? 0.01 : 0.1;
+            p.v = Math.max(0, roundPerk(p.stat, lo + (hi - lo) * p.q + (Math.abs(gap) <= step ? 0 : gap)));
             recalcStats();
             saveGame();
             return result;

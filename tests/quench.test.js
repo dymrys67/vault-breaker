@@ -60,7 +60,7 @@ test('a quench raises q toward 1 and spends frost', () => {
     near(p.q, 0.3 + 0.7 * (0.25 + 0.15 * 0.99), 'q');
     assert.strictEqual(g.run('state.frost'), 1000 - cost);
     const [lo, hi] = g.run('perkRange(state.gear[0], "sell")');
-    assert.strictEqual(p.v, g.run(`roundPerk('sell', ${lo} + (${hi} - ${lo}) * ${p.q})`));
+    assert.strictEqual(p.v, g.run(`roundPerk('sell', 8 + (${hi} - ${lo}) * (${p.q} - 0.3))`), 'v moves by the change in q');
 });
 
 test("a knife's main line uses the 1.5x range", () => {
@@ -72,7 +72,7 @@ test("a knife's main line uses the 1.5x range", () => {
     const [lo, hi] = g.run('perkRange(state.gear[0], "dmg")');
     const plainHi = g.run('PERK_RANGES[ITEMS[state.gear[0].id].rarity].dmg[1]');
     near(hi, plainHi * g.run('KNIFE_PERK_MULT'), 'range is 1.5x');
-    assert.strictEqual(p.v, g.run(`roundPerk('dmg', ${lo} + (${hi} - ${lo}) * ${p.q})`));
+    assert.strictEqual(p.v, g.run(`roundPerk('dmg', 1 + (${hi} - ${lo}) * (${p.q} - 0.2))`));
 });
 
 test('a line near the top snaps to MAXED', () => {
@@ -155,7 +155,10 @@ test('caps still hold after heavy quenching', () => {
         state.gear = []; let uid = 1;
         ['knife', 'gloves', 'pistol', 'charm'].forEach(slot => {
             const it = Object.values(ITEMS).find(x => x.rarity === 'legendary' && x.slot === slot);
-            state.gear.push({ uid, id: it.id, keep: true, perks: [{ stat: 'sell', v: 1, q: 0.1 }, { stat: 'luck', v: 0.01, q: 0.1 }] });
+            const gr = { uid, id: it.id, keep: true, perks: [] };
+            // Real rolls at 10%: value = lo + (hi - lo) * 0.1.
+            gr.perks = ['sell', 'luck'].map(stat => { const [lo, hi] = perkRange(gr, stat); return { stat, v: roundPerk(stat, lo + (hi - lo) * 0.1), q: 0.1 }; });
+            state.gear.push(gr);
             state.equipped[slot] = uid++;
         });
         state.frost = 1e9;
@@ -210,14 +213,17 @@ function equipAll(w, perksBySlot) {
         const want = ${JSON.stringify(perksBySlot)};
         ['knife', 'gloves', 'pistol', 'charm'].forEach(slot => {
             const it = Object.values(ITEMS).find(x => x.rarity === 'legendary' && x.slot === slot);
-            state.gear.push({ uid, id: it.id, keep: true, perks: want[slot] || [] });
+            const gr = { uid, id: it.id, keep: true, perks: want[slot] || [] };
+            // v: 'top' -> the real top of this item's range for that stat.
+            gr.perks.forEach(p => { if (p.v === 'top') p.v = roundPerk(p.stat, perkRange(gr, p.stat)[1]); });
+            state.gear.push(gr);
             state.equipped[slot] = uid++;
         });
         recalcStats();
     `);
     return g;
 }
-const M = (stat, extra = {}) => Object.assign({ stat, v: 1, q: 1 }, extra);
+const M = (stat, extra = {}) => Object.assign({ stat, v: 'top', q: 1 }, extra);
 
 test('each MAXED equipped line raises its stat cap in World 2+', () => {
     const g = equipAll(2, { gloves: [M('luck')], charm: [M('sell')], pistol: [M('dshot')] });
@@ -255,4 +261,41 @@ test('Gear tab explains that MAXED lines raise the max (World 2+ only)', () => {
     assert.ok(/MAXED line on equipped gear raises/.test(html(2)));
     assert.ok(html(2).includes('max 1.65x'), 'raised luck max shown');
     assert.ok(!/MAXED line on equipped gear raises/.test(html(1)));
+});
+
+// Old saves: the Worlds migration cut every perk's value to 10% but kept its roll %.
+const fs = require('fs');
+const path = require('path');
+const OLD = fs.readFileSync(path.join(__dirname, 'fixtures', 'v0067-save.json'), 'utf8');
+function oldSaveInWorld2() {
+    const g = loadGame();
+    g.run(`applySave(${OLD}); state.ascensions = 2; state.frost = 1e6;
+           state.gear.forEach(x => { x.keep = true; state.equipped[ITEMS[x.id].slot] = x.uid; }); recalcStats();`);
+    return g;
+}
+
+test('quenching an old migrated item keeps its 10% cut', () => {
+    const g = oldSaveInWorld2();
+    const pistol = () => g.run('state.gear.find(x => x.uid === 7).perks[0]');
+    const before = pistol();
+    assert.strictEqual(before.v, 4);
+    assert.strictEqual(before.q, 0);
+    const [lo, hi] = g.run('perkRange(state.gear.find(x => x.uid === 7), "dshot")');
+    force(g, 0.99);
+    assert.strictEqual(g.run('quenchGear(7, 0)'), 'quench');
+    const after = pistol();
+    assert.strictEqual(after.v, g.run(`roundPerk('dshot', 4 + (${hi} - ${lo}) * ${after.q})`));
+    assert.ok(after.v < lo, `stays far under a fresh roll: ${after.v} vs ${lo}`);
+    // A crack takes away only what it costs in q, too.
+    g.run('state.gear.find(x => x.uid === 7).perks[0].q = 0.5;');
+    const v0 = pistol().v;
+    force(g, 0);
+    assert.strictEqual(g.run('quenchGear(7, 0)'), 'crack');
+    assert.strictEqual(pistol().v, g.run(`roundPerk('dshot', ${v0} - (${hi} - ${lo}) * 0.05)`));
+});
+
+test("old migrated 'MAXED' lines at 10% value don't raise caps", () => {
+    const g = oldSaveInWorld2();
+    // The knife's lines and the gloves' luck line are q 1 but cut to 10%.
+    assert.deepStrictEqual(JSON.parse(g.run('JSON.stringify(statCaps())')), { luck: 1.6, sell: 1.6, dshot: 30 });
 });
