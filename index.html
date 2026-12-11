@@ -337,6 +337,15 @@
     </div>
 
     <!-- UPDATE LOG MODAL -->
+    <!-- LUCKY GEM: the AFK check. Crates pause until you click the gem. -->
+    <div id="gem-check" class="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm hidden">
+        <div class="absolute top-6 left-0 right-0 text-center pointer-events-none">
+            <div class="text-2xl font-black font-orbitron text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-fuchsia-300 tracking-widest">LUCKY GEM</div>
+            <div id="gem-msg" class="text-xs text-gray-400 font-bold uppercase tracking-widest mt-1">Watch where it lands...</div>
+        </div>
+        <div id="gem-grid" class="absolute inset-0 grid grid-cols-4 grid-rows-3 gap-4 p-10 pt-24"></div>
+    </div>
+
     <div id="modal-update-log" class="fixed inset-0 bg-black/95 flex items-center justify-center z-[100] hidden">
         <div class="w-full max-w-lg bg-[#0e1019] border border-gray-800 rounded-xl shadow-2xl p-6 relative">
             <i data-lucide="x" class="absolute top-4 right-4 w-6 h-6 cursor-pointer text-gray-500 hover:text-white" onclick="toggleElement('modal-update-log', false)"></i>
@@ -355,6 +364,13 @@
                         <li>No combo to lose and no timer. Take your time: bigger ores pay way more than spamming keys.</li>
                         <li>It pays more per minute than a 300 combo on the Miner, so a quick merge now and then is enough. Your board stays when you rebirth or ascend.</li>
                         <li>Ore Yield (rebirth perk) and Deep Drill (shard upgrade) now boost Ore Merge.</li>
+                    </ul>
+                </div>
+                <div class="bg-gray-900 p-3 rounded-lg border border-cyan-700">
+                    <div class="font-bold text-cyan-300 mb-1"><i data-lucide="gem" class="w-3 h-3 inline mr-1"></i> LUCKY GEM</div>
+                    <ul class="list-disc list-inside text-xs text-gray-400 pl-1 space-y-1">
+                        <li>Every 10-20 minutes of opening crates, a Lucky Gem hops around the screen and lands somewhere.</li>
+                        <li>Click it for a free spin of the crate you're on. Crates wait until you do, so leaving an auto-clicker running overnight gets you nowhere.</li>
                     </ul>
                 </div>
                 <div class="bg-gray-900 p-3 rounded-lg border border-sky-700">
@@ -1688,10 +1704,80 @@
         }
 
         // =====================================================================
+        //  LUCKY GEM  (the AFK check, like Grow Castle's)
+        //  After 10-20 minutes of opening crates, a gem hops around the screen and
+        //  lands on a random spot. Crates pause until you click it, and it pays a
+        //  free spin of the crate you're on. An auto-clicker left running stalls.
+        // =====================================================================
+        const GEM_MIN_SEC = 600, GEM_MAX_SEC = 1200;
+        const GEM_IDLE_GAP = 60;   // a gap longer than this between opens doesn't count as playing
+        const GEM_SLOTS = 12;      // spots the gem can land on (4 x 3 across the screen)
+        const gemNext = () => GEM_MIN_SEC + Math.random() * (GEM_MAX_SEC - GEM_MIN_SEC);
+        const gem = { activeSec: 0, nextAt: gemNext(), lastAt: 0, pending: false, shown: false, ready: false, slot: -1 };
+
+        // Called each time a crate opens: adds up time spent actually playing.
+        function gemTrack(now = Date.now()) {
+            if (gem.lastAt) {
+                const gap = (now - gem.lastAt) / 1000;
+                if (gap <= GEM_IDLE_GAP) gem.activeSec += gap;
+            }
+            gem.lastAt = now;
+            if (gem.activeSec >= gem.nextAt) gem.pending = true;
+        }
+
+        function showGem() {
+            if (gem.shown) return;
+            gem.shown = true;
+            gem.ready = false;
+            gem.slot = Math.floor(Math.random() * GEM_SLOTS);
+            const grid = document.getElementById('gem-grid');
+            grid.innerHTML = Array.from({ length: GEM_SLOTS }, (_, i) =>
+                `<div id="gem-cell-${i}" onclick="gemClick(${i})" class="rounded-2xl border border-gray-800/60 bg-gray-900/30 flex items-center justify-center cursor-pointer select-none"></div>`).join('');
+            document.getElementById('gem-msg').innerText = 'Watch where it lands...';
+            document.getElementById('gem-check').classList.remove('hidden');
+            // The gem hops from spot to spot, slowing down, then lands on gem.slot.
+            const hops = [];
+            let at = Math.floor(Math.random() * GEM_SLOTS);
+            for (let i = 0; i < 13; i++) { at = (at + 1 + Math.floor(Math.random() * (GEM_SLOTS - 1))) % GEM_SLOTS; hops.push(at); }
+            hops.push(gem.slot);
+            let t = 0;
+            hops.forEach((cell, i) => {
+                t += 60 + i * 14;
+                const last = i === hops.length - 1;
+                setTimeout(() => gemPut(cell, last), t);
+            });
+            setTimeout(gemLand, t + 20);
+        }
+        function gemPut(cell, landed) {
+            for (let i = 0; i < GEM_SLOTS; i++) {
+                const el = document.getElementById('gem-cell-' + i);
+                if (el) el.innerHTML = i === cell ? `<div class="${landed ? 'vb-ore-pop' : 'opacity-60'}">${oreSvg(10, landed ? 96 : 72)}</div>` : '';
+            }
+        }
+        function gemLand() {
+            if (!gem.shown) return;
+            gem.ready = true;
+            gemPut(gem.slot, true);
+            document.getElementById('gem-msg').innerText = 'Click the gem for a free spin!';
+        }
+        // Returns true if this click claimed the gem.
+        function gemClick(i) {
+            if (!gem.pending || !gem.ready || i !== gem.slot) return false;
+            gem.pending = gem.shown = gem.ready = false;
+            gem.slot = -1;
+            gem.activeSec = 0;
+            gem.nextAt = gemNext();
+            document.getElementById('gem-check').classList.add('hidden');
+            breakCrate(currentCrate(), { free: true });
+            return true;
+        }
+
+        // =====================================================================
         //  CRATE CLICKING
         // =====================================================================
         function hitCrate(e) {
             if (spinning || answering) return;
+            if (gem.pending) { showGem(); return; }
             const crate = currentCrate();
 
             if (affordableCount(crate) < 1) {
@@ -1719,10 +1805,11 @@
             else { state.hp = crate.hp; updateCrateVisuals(); }
         }
 
-        function breakCrate(crate) {
-            const count = affordableCount(crate);
+        // opts.free: the Lucky Gem's free spin (no cost, doesn't count toward the next gem).
+        function breakCrate(crate, opts = {}) {
+            const count = opts.free ? chosenOpen(crate) : affordableCount(crate);
             if (count < 1) { state.hp = crate.hp; updateCrateVisuals(); return; }
-            state.credits -= cratePrice(crate) * count;
+            if (!opts.free) { state.credits -= cratePrice(crate) * count; gemTrack(); }
             updateHUD();
 
             // Roll everything now and save immediately, so closing the tab
