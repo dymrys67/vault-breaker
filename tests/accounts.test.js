@@ -5,7 +5,13 @@ function game() {
     const g = loadGame();
     g.run(`Moderation.check = () => {}; location.protocol = 'http:'; location.reload = () => { reloads++; }; var reloads = 0;
         var rows = {}, reads = [], writes = [];
-        Online.sb = { from: () => ({ select: () => ({ eq: (column, id) => ({ maybeSingle: async () => { reads.push(id); return rows[id] || { data: null, error: null }; } }) }), upsert: async row => { writes.push(row); return { error: null }; } }),
+        const writeResult = saved => ({ select: () => ({ maybeSingle: async () => ({ data: saved, error: null }) }) });
+        Online.sb = { from: () => ({ select: () => ({ eq: (column, id) => ({ maybeSingle: async () => { reads.push(id); return rows[id] || { data: null, error: null }; } }) }), upsert: row => { writes.push(row); return writeResult({ updated_at: row.updated_at }); },
+          update: row => ({ eq: (_column, id) => ({ eq: (_stampColumn, stamp) => {
+              if (rows[id]?.data?.updated_at !== stamp) return writeResult(null);
+              writes.push({ ...row, user_id: id });
+              return writeResult({ updated_at: row.updated_at });
+          } }) }) }),
           auth: { getSession: async () => ({ data: { session: { user: Online.user } }, error: null }) } };
         Online.pushBoard = () => {};`);
     return g;
@@ -72,4 +78,16 @@ test('cloud loads preserve moderator-assigned negative money and tokens', async 
     assert.equal(g.run('state.tokens'), -25.5);
     assert.equal(g.run('state.ascensions'), 4);
     assert.equal(g.run('state.rebirths'), 1);
+});
+
+
+test('autosave stops when a moderator edit changed the cloud save', async () => {
+    const g = game();
+    g.run(`rows.a = { data: { data: { credits: 120 }, updated_at: '2026-01-01T00:00:00Z' } };`);
+    await g.run(`Online.enter({ id: 'a' })`);
+    g.run(`state.credits = 150; rows.a.data.updated_at = '2026-01-01T00:00:01Z';`);
+    await g.run('Online.flush()');
+    assert.equal(g.run('writes.length'), 0);
+    assert.equal(g.run('Online.saveConflict'), true);
+    assert.match(g.run('Online.error'), /Reload/);
 });

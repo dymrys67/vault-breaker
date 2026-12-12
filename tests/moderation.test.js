@@ -54,3 +54,34 @@ test('revocation removes the Mod tab and clears an open moderation panel', async
     assert.equal(g.run('state.activeTab'), 'settings');
     assert.equal(g.run(`document.getElementById('sidebar-content').innerHTML`), '');
 });
+
+test('reapplying retains unrelated cloud changes and flags overlapping fields', () => {
+    const g = loadGame();
+    const result = g.run(`Moderation.mergeDraft(
+        { credits: 100, tokens: 5, gear: [], stats: { a: 1, b: 2 } },
+        { credits: 200, tokens: 5, stats: { b: 2, a: 1 } },
+        { credits: 150, tokens: 8, gear: [], stats: { a: 2, b: 2 }, ascensions: 1 }
+    )`);
+    assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+        merged: { credits: 200, tokens: 8, stats: { a: 2, b: 2 }, ascensions: 1 },
+        conflicts: ['credits']
+    });
+});
+
+test('sidebar redraws and tab switches reuse the open moderation editor', () => {
+    const g = loadGame();
+    g.run(`Online.mode = 'online'; Moderation.allowed = true;
+        var searches = 0;
+        Online.sb = { rpc: async () => { searches++; return { data: { users: [] } }; } };
+        const sidebar = document.getElementById('sidebar-content');
+        sidebar.replaceChildren = el => { sidebar.firstElementChild = el; };
+        document.createElement = () => ({ append() {}, setAttribute() {}, replaceChildren() {} });
+        switchTab('mod');
+        var originalPanel = sidebar.firstElementChild;
+        rerenderSidebar();
+        switchTab('settings');
+        sidebar.firstElementChild = undefined;
+        switchTab('mod');`);
+    assert.equal(g.run('sidebar.firstElementChild === originalPanel'), true);
+    assert.equal(g.run('searches'), 1);
+});

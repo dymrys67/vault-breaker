@@ -2456,7 +2456,7 @@
             const container = document.getElementById('sidebar-content');
             const scroll = container.scrollTop;
             const tab = TABS.find(t => t.id === state.activeTab) || TABS[0];
-            container.innerHTML = '';
+            if (tab.id !== 'mod') container.innerHTML = '';
             tab.render(container);
             container.scrollTop = scroll;
         }
@@ -3692,9 +3692,12 @@
         }
 
         const Moderation = {
-            allowed: false, userId: null, stamp: null, page: 0, query: '', generation: 0, checkId: 0, checking: false, notice: '',
+            allowed: false, panel: null, page: 0, query: '', generation: 0, checkId: 0, checking: false, notice: '',
             async call(body) {
-                const { data, error } = await Online.sb.rpc('vb_admin', { body });
+                const { data, error } = await withTimeout(Online.sb.rpc('vb_admin', { body }), 15000).catch(error => {
+                    if (error.message === 'timed out') throw new Error('Request timed out. Check the latest save before retrying.');
+                    throw error;
+                });
                 if (error) throw Object.assign(new Error(error.message || 'Moderator request failed.'), { code: error.code });
                 if (data?.error) throw new Error(data.error);
                 return data;
@@ -3731,11 +3734,39 @@
                 rerenderSidebar();
                 renderAccount();
             },
+            mergeDraft(base, draft, latest) {
+                const field = (object, key) => Object.hasOwn(object, key)
+                    ? JSON.stringify(object[key], (_key, value) =>
+                        value && typeof value === 'object' && !Array.isArray(value)
+                            ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
+                            : value)
+                    : undefined;
+                const merged = Object.assign(Object.create(null), latest);
+                const conflicts = [];
+                for (const key of new Set([...Object.keys(base), ...Object.keys(draft)])) {
+                    const before = field(base, key), edited = field(draft, key), cloud = field(latest, key);
+                    if (before === edited) continue;
+                    if (cloud !== before && cloud !== edited) conflicts.push(key);
+                    if (edited === undefined) delete merged[key];
+                    else merged[key] = draft[key];
+                }
+                return { merged, conflicts };
+            },
             render(container) {
-                const generation = ++this.generation;
-                container.innerHTML = '';
-                if (!this.allowed || Online.mode !== 'online') return;
-                const make = (tag, text, parent = container) => {
+                if (!this.allowed || Online.mode !== 'online') {
+                    container.replaceChildren();
+                    return;
+                }
+                const generation = this.generation;
+                if (this.panel?.generation === generation) {
+                    if (container.firstElementChild !== this.panel.element) container.replaceChildren(this.panel.element);
+                    return;
+                }
+                const panel = document.createElement('div');
+                this.panel = { generation, element: panel };
+                container.replaceChildren(panel);
+                const current = () => generation === this.generation && this.allowed && Online.mode === 'online';
+                const make = (tag, text, parent = panel) => {
                     const el = document.createElement(tag); el.textContent = text;
                     el.className = 'block w-full mb-3 p-2 rounded bg-gray-900 text-gray-200 text-xs';
                     parent.append(el); return el;
@@ -3747,49 +3778,94 @@
                 const list = make('div', '');
                 const prev = make('button', 'Previous page'), next = make('button', 'Next page');
                 const editor = make('div', '');
-                let busy = false;
+                let busy = false, draft = null;
                 const run = async fn => {
-                    if (busy) return; busy = true; status.textContent = 'Working...';
-                    try { await fn(); if (generation === this.generation) status.textContent = ''; }
-                    catch (e) { if (generation === this.generation) status.textContent = e.message; }
-                    finally { busy = false; }
+                    if (busy || !current()) return;
+                    busy = true;
+                    panel.inert = true;
+                    status.textContent = 'Working...';
+                    try {
+                        const message = await fn();
+                        if (current()) status.textContent = message || '';
+                    } catch (e) {
+                        if (current()) status.textContent = e.code === '40001'
+                            ? 'The cloud save changed. Click Reapply to latest, review your draft, then save.'
+                            : e.message;
+                    } finally {
+                        busy = false;
+                        panel.inert = false;
+                    }
                 };
-                const load = async () => {
-                    const result = await this.call({ action: 'search', query: this.query, page: this.page });
-                    if (generation !== this.generation) return;
-                    list.replaceChildren(); editor.replaceChildren(); this.userId = null;
-                    prev.disabled = this.page === 0; next.disabled = result.users.length < 25;
+                const load = async (query = this.query, page = this.page) => {
+                    const result = await this.call({ action: 'search', query, page });
+                    if (!current()) return;
+                    this.query = query;
+                    this.page = page;
+                    list.replaceChildren();
+                    prev.disabled = page === 0;
+                    next.disabled = result.users.length < 25;
                     for (const user of result.users) {
                         const button = make('button', `${user.name || 'Player'} - ${user.email || user.id}`, list);
                         button.onclick = () => run(async () => {
-                            const row = await this.call({ action: 'read', userId: user.id });
-                            if (generation !== this.generation) return;
-                            this.userId = user.id; this.stamp = row.updated_at; editor.replaceChildren();
-                            make('p', user.id, editor);
-                            make('p', 'Have this player sign out before editing. An active game can upload its old save again. Money (credits) and tokens may be negative. Ranking fields: ascensions (0-1000), rebirths (0-5), whole numbers.', editor);
-                            const json = make('textarea', '', editor); json.rows = 20; json.value = JSON.stringify(row.data, null, 2);
+                            if (draft && draft.json.value !== draft.savedText && !confirm('Discard the current unsaved draft?')) return;
+                            let base = await this.call({ action: 'read', userId: user.id });
+                            if (!current()) return;
+                            editor.replaceChildren();
+                            make('p', user.email || user.name || user.id, editor);
+                            const json = make('textarea', '', editor);
+                            json.rows = 20;
+                            json.setAttribute('aria-label', 'Player save JSON');
+                            json.value = JSON.stringify(base.data, null, 2);
+                            draft = { json, savedText: json.value };
+                            const parse = () => {
+                                let data;
+                                try { data = JSON.parse(json.value); }
+                                catch (e) { throw new Error('Fix the JSON before continuing. ' + e.message); }
+                                if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('The save must be a JSON object.');
+                                return data;
+                            };
                             const save = make('button', 'Save JSON', editor);
                             save.onclick = () => run(async () => {
-                                const data = JSON.parse(json.value);
-                                const result = await this.call({ action: 'save', userId: user.id, data, updated_at: this.stamp });
-                                this.stamp = result.updated_at;
-                                alert(result.leaderboard_updated ? 'Save and leaderboard updated. Reopen the leaderboard to see the change.' : 'Save updated, but the server needs the latest moderation.sql to sync the leaderboard. Run that SQL, then save this edit again.');
+                                const data = parse();
+                                const result = await this.call({ action: 'save', userId: user.id, data, updated_at: base.updated_at });
+                                if (!current()) return;
+                                base = { data, updated_at: result.updated_at };
+                                draft.savedText = json.value;
+                                return result.leaderboard_updated ? 'Save and leaderboard updated.' : 'Save updated. Install the current moderation.sql to sync the leaderboard.';
+                            });
+                            const reapply = make('button', 'Reapply to latest', editor);
+                            reapply.onclick = () => run(async () => {
+                                const data = parse();
+                                const latest = await this.call({ action: 'read', userId: user.id });
+                                if (!current()) return;
+                                const { merged, conflicts } = this.mergeDraft(base.data, data, latest.data);
+                                if (conflicts.length && !confirm('These fields also changed in the cloud: ' + conflicts.join(', ') + '. Keep your edits for these fields?')) {
+                                    return 'Draft kept. No changes were saved.';
+                                }
+                                json.value = JSON.stringify(merged, null, 2);
+                                draft.savedText = JSON.stringify(latest.data, null, 2);
+                                base = latest;
+                                return 'Draft updated with the latest save. Review it, then click Save JSON.';
                             });
                             const remove = make('button', 'Delete account permanently', editor);
                             remove.onclick = () => run(async () => {
                                 const confirmation = prompt('Permanently delete ' + (user.email || user.name || user.id) + '? This deletes the entire Supabase account and its linked data, including other apps in this project. Type confirm to delete.');
                                 if (confirmation !== 'confirm') return;
                                 await this.call({ action: 'delete', userId: user.id, confirm: user.id });
+                                if (!current()) return;
+                                editor.replaceChildren();
+                                draft = null;
                                 await load();
+                                return 'Account deleted.';
                             });
                         });
                     }
                     if (!result.users.length) make('p', 'No users found.', list);
                 };
-                searchBtn.onclick = () => run(async () => { this.query = search.value.trim(); this.page = 0; await load(); });
+                searchBtn.onclick = () => run(() => load(search.value.trim(), 0));
                 search.onkeydown = e => { if (e.key === 'Enter') searchBtn.click(); };
-                prev.onclick = () => run(async () => { this.page = Math.max(0, this.page - 1); await load(); });
-                next.onclick = () => run(async () => { this.page++; await load(); });
+                prev.onclick = () => run(() => load(this.query, Math.max(0, this.page - 1)));
+                next.onclick = () => run(() => load(this.query, this.page + 1));
                 run(load);
             }
         };
@@ -3825,7 +3901,7 @@
         }
 
         const Online = {
-            sb: null, user: null, mode: 'local', dirty: false, lastSent: '', error: null, loadId: 0, flushing: false,
+            sb: null, user: null, mode: 'local', dirty: false, lastSent: '', saveStamp: null, saveConflict: false, error: null, loadId: 0, flushing: false,
 
             available() { return /^https?:$/.test(location.protocol) && !!SUPABASE_URL && !!SUPABASE_KEY; },
 
@@ -3910,13 +3986,15 @@
                 this.user = user;
                 this.lastSent = '';
                 this.lastBoard = '';
+                this.saveStamp = null;
+                this.saveConflict = false;
                 this.dirty = false;
                 this.error = null;
                 Moderation.allowed = false;
                 Moderation.checkId++;
                 Moderation.generation++;
                 showGate(true);
-                const { data, error } = await withTimeout(this.sb.from(SAVE_TABLE).select('data').eq('user_id', user.id).maybeSingle(), 10000);
+                const { data, error } = await withTimeout(this.sb.from(SAVE_TABLE).select('data,updated_at').eq('user_id', user.id).maybeSingle(), 10000);
                 if (loadId !== this.loadId) return;
                 if (error) throw error;
                 state = defaultState();
@@ -3927,6 +4005,7 @@
                 refreshAll();
                 // Existing saves need no upload just because the page loaded.
                 this.lastSent = data ? JSON.stringify(state) : '';
+                this.saveStamp = data?.updated_at ?? null;
                 this.mode = 'online';
                 Moderation.check();
                 showGate(false);
@@ -3936,7 +4015,7 @@
             queueSave() { if (this.mode === 'online') this.dirty = true; },
 
             async flush() {
-                if (this.mode !== 'online' || !this.sb || !this.user || this.flushing) return;
+                if (this.mode !== 'online' || !this.sb || !this.user || this.flushing || this.saveConflict) return;
                 const loadId = this.loadId, userId = this.user.id;
                 const json = JSON.stringify(state);
                 if (json === this.lastSent) { this.dirty = false; return; }
@@ -3950,11 +4029,26 @@
                         this.authChanged('SIGNED_OUT', null);
                         return;
                     }
-                    this.pushBoard();
-                    const { error } = await this.sb.from(SAVE_TABLE).upsert({ user_id: userId, data: JSON.parse(json), updated_at: new Date().toISOString() });
+                    const data = JSON.parse(json);
+                    const minimumTime = this.saveStamp ? Date.parse(this.saveStamp) + 1 : 0;
+                    const updatedAt = new Date(Math.max(Date.now(), minimumTime)).toISOString();
+                    const table = this.sb.from(SAVE_TABLE);
+                    const write = this.saveStamp
+                        ? table.update({ data, updated_at: updatedAt }).eq('user_id', userId).eq('updated_at', this.saveStamp)
+                        : table.upsert({ user_id: userId, data, updated_at: updatedAt }, { onConflict: 'user_id', ignoreDuplicates: true });
+                    const { data: saved, error } = await write.select('updated_at').maybeSingle();
                     if (loadId !== this.loadId) return;
-                    this.error = error ? error.message : null;
-                    if (!error) { this.lastSent = json; this.dirty = false; }
+                    if (error) throw error;
+                    if (!saved) {
+                        this.saveConflict = true;
+                        this.error = 'Your cloud save changed. Reload to continue from the latest save.';
+                    } else {
+                        this.saveStamp = saved.updated_at;
+                        this.lastSent = json;
+                        this.dirty = false;
+                        this.error = null;
+                        await this.pushBoard(data);
+                    }
                 } catch (e) {
                     if (loadId === this.loadId) this.error = e.message;
                 } finally {
@@ -3984,9 +4078,9 @@
 
             // Update our leaderboard row when our A#R# changes. The database itself
             // stamps WHEN we reached it (that's the tiebreak), so the time can't be faked.
-            async pushBoard() {
+            async pushBoard(save) {
                 if (this.mode !== 'online' || !this.sb || !this.user) return;
-                const row = { user_id: this.user.id, name: this.boardName(), ascensions: state.ascensions || 0, rebirths: Math.min(MAX_REBIRTHS, state.rebirths) };
+                const row = { user_id: this.user.id, name: this.boardName(), ascensions: save.ascensions || 0, rebirths: Math.min(MAX_REBIRTHS, save.rebirths) };
                 const key = `${row.name}|${row.ascensions}|${row.rebirths}`;
                 if (key === this.lastBoard) return;
                 try {
@@ -4026,7 +4120,7 @@
             if (!Online.sb) { list.innerHTML = boardNote('The leaderboard needs the website version with sign-in.'); return; }
             list.innerHTML = boardNote('Loading...');
             try {
-                if (Online.mode === 'online') await Online.pushBoard();
+                if (Online.mode === 'online') await Online.flush();
                 const rows = await Online.fetchBoard();
                 if (!rows.length) { list.innerHTML = boardNote('Nobody on the board yet. Be the first!'); return; }
                 const medal = ['#facc15', '#d1d5db', '#d97706'];
@@ -4062,7 +4156,7 @@
             board.classList.remove('hidden');
             board.classList.add('flex');
             if (Online.mode === 'online') {
-                el.innerHTML = `<span class="${Online.error ? 'text-red-400' : 'text-emerald-400'}">${Online.error ? 'Cloud save failed' : 'Saved to cloud'}</span>
+                el.innerHTML = `<span class="${Online.error ? 'text-red-400' : 'text-emerald-400'}">${Online.saveConflict ? escapeHtml(Online.error) : Online.error ? 'Cloud save failed' : 'Saved to cloud'}</span>
                     <span class="text-gray-400">${escapeHtml(Online.name())}</span>
                     <button onclick="Online.signOut()" class="text-gray-500 hover:text-white underline">Sign out</button>
                     ${Moderation.notice ? `<span role="status" class="text-amber-300">${escapeHtml(Moderation.notice)}</span>` : ''}`;
